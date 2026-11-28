@@ -8,6 +8,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import yaml
 
@@ -57,6 +58,9 @@ def fake_api(run, listed=None):
 
     api.calls = calls
     return api
+
+
+RUN_ENV = ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")
 
 
 class ChooseRunTests(unittest.TestCase):
@@ -181,6 +185,11 @@ class AddReportsTests(unittest.TestCase):
             add_reports(self.html, reports_tree(self.parent), {"kind": "release"})
 
     def test_the_seal_covers_the_reports(self):
+        # The seal compares its identity with the run that verifies it. A CI run sets both.
+        env = {k: v for k, v in os.environ.items() if k not in RUN_ENV}
+        patched = mock.patch.dict(os.environ, env, clear=True)
+        patched.start()
+        self.addCleanup(patched.stop)
         add_reports(self.html, reports_tree(self.parent), {"kind": "release"})
         seal(self.html, {"kind": "release"})
         verify(self.html)
