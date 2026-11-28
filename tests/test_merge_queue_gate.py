@@ -42,9 +42,7 @@ class MergeQueueGateTests(unittest.TestCase):
                     },
                     check=False,
                 )
-                self.assertEqual(
-                    process.returncode == 0, (test, report, site) == ("success",) * 3
-                )
+                self.assertEqual(process.returncode == 0, (test, report, site) == ("success",) * 3)
 
 
 if __name__ == "__main__":

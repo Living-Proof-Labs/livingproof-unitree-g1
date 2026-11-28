@@ -48,14 +48,37 @@ jobs:
     with:
       definitions: verifications/*.toml
       evaluators: evaluators.yml
+  reports-site:
+    name: Reports section
+    # Builds the section a release publishes, from this run's own report artifact, so a report
+    # that cannot be published fails here and not at the release. History is restored only when
+    # a release deploys. A pull request run uploads the section as an artifact.
+    needs: report
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: verification-report
+          path: artifacts/verification-report
+      - uses: Living-Proof-Labs/verification-reports-action/site@1d25fc42ebe85f68663240b5908a4bfa5652892e # v3.12.4
+        with:
+          runs-dir: artifacts/verification-report
+          output-dir: artifacts/reports-site/reports
+          evaluators: evaluators.yml
+          restore-history: 'false'
+          site-url: https://docs.livingprooflabs.com/livingproof-unitree-g1/
   verification-gate:
     name: Robot verification gate
     if: always()
-    needs: [test, report]
+    needs: [test, report, reports-site]
     runs-on: ubuntu-24.04
     steps:
-      - name: Require the complete test matrix and a written report
+      - name: Require the complete test matrix, a written report and a publishable section
         env:
           TEST_RESULT: ${{ needs.test.result }}
           REPORT_RESULT: ${{ needs.report.result }}
-        run: test "$TEST_RESULT" = success && test "$REPORT_RESULT" = success
+          SITE_RESULT: ${{ needs.reports-site.result }}
+        run: test "$TEST_RESULT" = success && test "$REPORT_RESULT" = success && test "$SITE_RESULT" = success

@@ -63,12 +63,13 @@ def test_report_runs_for_pull_requests_merge_groups_and_main():
 def test_gate_waits_for_the_report_and_ignores_the_grade():
     gate = DOC["jobs"]["verification-gate"]
     assert gate["name"] == "Robot verification gate"
-    assert gate["needs"] == ["test", "report"]
+    assert gate["needs"] == ["test", "report", "reports-site"]
     assert gate["if"] == "always()"
     env = gate["steps"][0]["env"]
     assert env == {
         "TEST_RESULT": "${{ needs.test.result }}",
         "REPORT_RESULT": "${{ needs.report.result }}",
+        "SITE_RESULT": "${{ needs.reports-site.result }}",
     }
     # The Action's `status` output stays ok for a FAIL grade, and the gate reads job results only.
     text = json.dumps(gate)
@@ -95,7 +96,7 @@ SITE_STEP = re.compile(
 
 def test_reports_section_is_built_from_the_same_runs_report_on_every_run():
     job = DOC["jobs"]["reports-site"]
-    assert job["needs"] == ["report"]
+    assert job["needs"] == "report"
     assert "permissions" not in job and "if" not in job
     uses = [step.get("uses", "") for step in job["steps"]]
     assert re.fullmatch(r"actions/checkout@[0-9a-f]{40}", uses[0])

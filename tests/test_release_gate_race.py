@@ -257,7 +257,14 @@ def _assert_release_job_boundaries(doc):
     assert delivery == {
         "needs": "release",
         "if": "needs.release.outputs.published == 'true'",
-        "permissions": {"contents": "read", "pages": "write", "id-token": "write"},
+        # actions: read is for the manual's build job, which downloads the release's report
+        # artifact and the previous Pages artifact. A called job cannot hold more than its caller.
+        "permissions": {
+            "contents": "read",
+            "actions": "read",
+            "pages": "write",
+            "id-token": "write",
+        },
         "uses": "./.github/workflows/manual.yml",
         "with": {
             "release_tag": "${{ needs.release.outputs.git-tag }}",
@@ -273,7 +280,7 @@ def test_release_workflow_keeps_one_contents_writer_and_gated_manual_delivery() 
     manual = _load(WORKFLOWS / "manual.yml")
     assert manual["permissions"] == {"contents": "read"}
     assert set(manual["jobs"]) == {"build", "deploy"}
-    assert "permissions" not in manual["jobs"]["build"]
+    assert manual["jobs"]["build"]["permissions"] == {"contents": "read", "actions": "read"}
     deploy = manual["jobs"]["deploy"]
     assert deploy["permissions"] == {"contents": "read", "pages": "write", "id-token": "write"}
     for step in deploy["steps"]:
