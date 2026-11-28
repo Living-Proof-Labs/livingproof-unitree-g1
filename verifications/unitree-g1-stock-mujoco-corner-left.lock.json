@@ -1,0 +1,83 @@
+{
+  "format": "livingproof-verification-lock/0.2.0",
+  "definition": {
+    "path": "unitree-g1-stock-mujoco-corner-left.toml",
+    "sha256": "16318a4ea8da77011f7124ffc7bbfb46a78b0d514fd87e97bfd221457249171d"
+  },
+  "procedure": "scenario",
+  "scenario": "walk-corner-left@0.2.0",
+  "robot": {
+    "repository": "Living-Proof-Labs/livingproof-unitree-g1",
+    "ref": "v2.3.41",
+    "commit": "10fb68f164cf8ad22d21fc97b05fe0ff1544f4f0",
+    "configurations": [
+      "stock"
+    ],
+    "adapter": "lpl_g1.adapter:ROBOT"
+  },
+  "releases": {
+    "specs": {
+      "repository": "Living-Proof-Labs/robot-capability-specs",
+      "tag": "v3.1.0",
+      "commit": "9ee830201f05943feb2b9787eea2ea747431d935",
+      "files": {
+        "specs/scenarios/walk-corner-left/description.json": "a0e7f73350bd573ca342e9a3d19f48c6aab07ada207e99b5861a6d975a163be3",
+        "specs/scenarios/walk-corner-left/parameters.json": "c9550c4e9462eb9b92e8efddd8b36a9d93d9977e111e9f3e8446927433dd2d4b"
+      }
+    },
+    "runner": {
+      "repository": "Living-Proof-Labs/livingproof-sim-mujoco",
+      "tag": "v3.9.7",
+      "commit": "727d8706598e8ac706324ca87edd0973fdbb3485"
+    },
+    "verifier": {
+      "repository": "Living-Proof-Labs/capability-verifier",
+      "tag": "v3.1.5"
+    },
+    "reporter": {
+      "repository": "Living-Proof-Labs/livingproof-capability-report",
+      "tag": "v3.17.0",
+      "commit": "5d6aed964c0eea1094caeec24e797808b2d0c3fb"
+    }
+  },
+  "world": {
+    "id": "hallway-corner",
+    "version": "0.2.0",
+    "repository": "Living-Proof-Labs/livingproof-worlds",
+    "tag": "v1.4.0",
+    "commit": "971b39ee845a18c50da627a7410d22e3b98171f9",
+    "sha256": "f398f2705e630750f7b7ef3035ba4b5aed076de1f417165e58540e973150678e"
+  },
+  "configurations": [
+    {
+      "name": "stock",
+      "version": "1.1.1",
+      "path": "configurations/stock.json",
+      "sha256": "8baf584eb025fa4408aad20a81521b73bc068a3a7e613dfeeb8f03d24eb02b5e"
+    },
+    {
+      "name": "playground",
+      "version": "1.0.1",
+      "path": "configurations/playground.json",
+      "sha256": "1fef76d2e5b6eb0ab7627d1f93333e8ca2ec01249a5b1d1f68876186f0657e89"
+    }
+  ],
+  "plan": {
+    "trials": {
+      "count": 1
+    },
+    "recording": {
+      "max_gap_seconds": 0.05
+    }
+  },
+  "sources": {
+    "world": {
+      "path": "worlds/hallway-corner/0.2.0/world.json",
+      "sha256": "f398f2705e630750f7b7ef3035ba4b5aed076de1f417165e58540e973150678e"
+    },
+    "parameters": {
+      "path": "specs/scenarios/walk-corner-left/parameters.json",
+      "sha256": "c9550c4e9462eb9b92e8efddd8b36a9d93d9977e111e9f3e8446927433dd2d4b"
+    }
+  }
+}
