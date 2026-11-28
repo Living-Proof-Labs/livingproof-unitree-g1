@@ -308,36 +308,28 @@ def test_lock_tool_refuses_a_ref_that_is_not_a_tag_here(tmp_path):
 # definitions with "wrapper scenario-media needs evaluator-commit; a world-graded scenario
 # cannot run without the lock pin". A world-graded scenario (procedure `scenario`) keeps the
 # verifier's own tools, which read the Scenario evaluator pin from the lock. The Action does
-# not read that pin, so the lock must carry it. A walk-hallway definition runs the evaluator
-# from the evaluators.yml line instead and needs no lock entry.
+# not read that pin. The verifier then refuses any pin that is not the release it requests
+# itself (second run: "the verifier requests ...@v1.5.3, not the locked ...@v1.6.0"). So the
+# pin is the verifier's own Scenario evaluator, not the evaluators.yml line. A walk-hallway
+# definition runs the evaluator from the evaluators.yml line and needs no lock entry.
+# Verifier v3.1.5 requests this release; a verifier bump must change both together.
+VERIFIER = "v3.1.5"
+VERIFIER_SCENARIO_EVALUATOR = {
+    "repository": "Living-Proof-Labs/livingproof-evaluator-scenario",
+    "tag": "v1.5.3",
+    "commit": "ca9d337a771269d07feec94c99f199bef7fca808",
+}
 
 
-def _scenario_evaluator_line():
-    for line in (ROOT / "evaluators.yml").read_text().splitlines():
-        found = re.fullmatch(
-            r"- (Living-Proof-Labs/livingproof-evaluator-scenario)@(v\d+\.\d+\.\d+)/.*", line
-        )
-        if found:
-            return found[1], found[2]
-    raise AssertionError("evaluators.yml declares no Scenario evaluator")
-
-
-def test_world_graded_locks_carry_the_scenario_evaluator_pin():
-    repository, tag = _scenario_evaluator_line()
+def test_world_graded_locks_carry_the_scenario_evaluator_the_verifier_requests():
     for id_ in ARCHIVED:
         lock = _lock(id_)
         if lock["procedure"] != "scenario":
             continue
+        assert lock["releases"]["verifier"]["tag"] == VERIFIER, id_
         assert lock["evaluators"] == {
-            "livingproof-evaluator-scenario": {
-                "repository": repository,
-                "tag": tag,
-                "commit": lock["evaluators"]["livingproof-evaluator-scenario"]["commit"],
-            }
+            "livingproof-evaluator-scenario": VERIFIER_SCENARIO_EVALUATOR
         }, id_
-        assert re.fullmatch(
-            r"[0-9a-f]{40}", lock["evaluators"]["livingproof-evaluator-scenario"]["commit"]
-        )
 
 
 def test_walk_hallway_locks_leave_the_evaluators_to_evaluators_yml():
