@@ -86,3 +86,42 @@ def test_renovate_can_bump_the_pinned_action_and_is_not_told_to_skip_it():
     assert "github-actions" in config["enabledManagers"]
     for rule in config.get("packageRules", []):
         assert "verification-reports-action" not in json.dumps(rule)
+
+
+SITE_STEP = re.compile(
+    r"^Living-Proof-Labs/verification-reports-action/site@(?P<sha>[0-9a-f]{40})$"
+)
+
+
+def test_reports_section_is_built_from_the_same_runs_report_on_every_run():
+    job = DOC["jobs"]["reports-site"]
+    assert job["needs"] == ["report"]
+    assert "permissions" not in job and "if" not in job
+    uses = [step.get("uses", "") for step in job["steps"]]
+    assert re.fullmatch(r"actions/checkout@[0-9a-f]{40}", uses[0])
+    assert job["steps"][0]["with"] == {"persist-credentials": "false"}
+    assert re.fullmatch(r"actions/download-artifact@[0-9a-f]{40}", uses[1])
+    assert job["steps"][1]["with"] == {
+        "name": "verification-report",
+        "path": "artifacts/verification-report",
+    }
+    site = job["steps"][2]
+    found = SITE_STEP.fullmatch(site["uses"])
+    assert found is not None
+    assert found["sha"] == REPORT["uses"].rsplit("@", 1)[1]
+    # Pull requests upload the section as an artifact. History is restored only at a release.
+    assert site["with"] == {
+        "runs-dir": "artifacts/verification-report",
+        "output-dir": "artifacts/reports-site/reports",
+        "evaluators": "evaluators.yml",
+        "restore-history": "false",
+        "site-url": "https://docs.livingprooflabs.com/livingproof-unitree-g1/",
+    }
+    assert len(job["steps"]) == 3
+
+
+def test_a_reports_section_that_cannot_be_built_fails_the_gate_too():
+    gate = DOC["jobs"]["verification-gate"]
+    assert gate["needs"] == ["test", "report", "reports-site"]
+    assert gate["steps"][0]["env"]["SITE_RESULT"] == "${{ needs.reports-site.result }}"
+    assert 'test "$SITE_RESULT" = success' in gate["steps"][0]["run"]
