@@ -17,8 +17,9 @@ class MergeQueueGateTests(unittest.TestCase):
         gate = text.split("  verification-gate:\n", 1)[1]
         self.assertIn("    name: Robot verification gate\n", gate)
         self.assertIn("    if: always()\n", gate)
-        self.assertIn("    needs: [test]\n", gate)
+        self.assertIn("    needs: [test, report]\n", gate)
         self.assertIn("TEST_RESULT: ${{ needs.test.result }}", gate)
+        self.assertIn("REPORT_RESULT: ${{ needs.report.result }}", gate)
         self.assertNotIn("continue-on-error", text)
         self.assertNotIn("paths:", text)
         self.assertNotIn("paths-ignore:", text)
@@ -26,14 +27,18 @@ class MergeQueueGateTests(unittest.TestCase):
     def test_actual_gate_command_rejects_incomplete_results(self):
         gate = WORKFLOW.read_text().split("  verification-gate:\n", 1)[1]
         command = re.search(r"^        run: (.+)$", gate, re.M).group(1)
-        for result in ("success", "failure", "cancelled", "skipped", "neutral", "", "unknown"):
-            with self.subTest(result=result):
-                process = subprocess.run(
-                    ["bash", "-eu", "-c", command],
-                    env={**os.environ, "TEST_RESULT": result},
-                    check=False,
-                )
-                self.assertEqual(process.returncode == 0, result == "success")
+        results = ("success", "failure", "cancelled", "skipped", "neutral", "", "unknown")
+        for test in results:
+            for report in results:
+                with self.subTest(test=test, report=report):
+                    process = subprocess.run(
+                        ["bash", "-eu", "-c", command],
+                        env={**os.environ, "TEST_RESULT": test, "REPORT_RESULT": report},
+                        check=False,
+                    )
+                    self.assertEqual(
+                        process.returncode == 0, test == "success" and report == "success"
+                    )
 
 
 if __name__ == "__main__":

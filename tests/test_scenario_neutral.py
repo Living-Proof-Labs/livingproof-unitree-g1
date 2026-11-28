@@ -31,12 +31,22 @@ ALLOW = {
     Path("tests/test_supported_scenarios.py"),
     # Runs the declared scenarios end to end, so it names their worlds (#40, 11b).
     Path("tests/test_route_drive.py"),
+    # Checks the verification definitions below against what the archived project ran (#120).
+    Path("tests/test_verification_definitions.py"),
 }
+# CI-only verification definitions (#120). Each names a scenario, a world and a plan for the
+# Verification Reports Action. Nothing in the adapter, the package or a task reads them, which
+# tests/test_verification_definitions.py checks, so the package still selects neither.
+ALLOW_DIRS = (Path("verifications"),)
 LEGACY_EVIDENCE: set[Path] = set()
 ROBOT_MANIFEST = Path("manifest.json")
 DECLARED_SCENARIOS = ("walk-hallway", "walk-corner", "walk-corner-left", "walk-corner-right")
 NAMES = re.compile(r"hallway|walk-hallway|hallway-open|\bcorner\b", re.IGNORECASE)
 SELECTING_KEYS = {"world", "scenario", "worlds", "scenarios"}
+
+
+def allowed(relative: Path) -> bool:
+    return relative in ALLOW or any(d in relative.parents for d in ALLOW_DIRS)
 
 
 def declaration_text(relative: Path, text: str) -> str:
@@ -96,7 +106,7 @@ def test_scenario_and_world_names_stay_on_legacy_evidence_paths():
     offenders = []
     for path in _text_files():
         relative = path.relative_to(ROOT)
-        if relative in ALLOW or relative in LEGACY_EVIDENCE:
+        if allowed(relative) or relative in LEGACY_EVIDENCE:
             continue
         text = declaration_text(relative, path.read_text(encoding="utf-8"))
         if NAMES.search(path.name) or NAMES.search(text):

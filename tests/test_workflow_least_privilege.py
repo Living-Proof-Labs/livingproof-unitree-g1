@@ -17,9 +17,14 @@ def test_test_workflow_is_read_only_and_uses_no_secrets():
     code = _code(TEST.read_text(encoding="utf-8"))
     top = re.search(r"^permissions:\n((?:[ \t]+.+\n?)+)", code + "\n", re.M)
     assert top is not None and top.group(1).strip() == "contents: read"
-    # Only the top-level block; no job widens it.
-    assert len(re.findall(r"^\s*permissions\s*:", code, re.M)) == 1
-    assert "write" not in code and "write-all" not in code
+    # The top-level block and the report job's. The report job calls the Verification Reports
+    # Action, whose comment job declares pull-requests: write, so the caller must grant it.
+    # comment stays false (checked in test_verification_workflow.py), so nothing is posted.
+    assert len(re.findall(r"^\s*permissions\s*:", code, re.M)) == 2
+    report = re.search(r"^  report:\n((?:    .*\n|\n)+)", code + "\n", re.M).group(1)
+    granted = re.search(r"^    permissions:\n((?:      .+\n)+)", report, re.M).group(1)
+    assert granted.split() == ["contents:", "read", "pull-requests:", "write"]
+    assert re.findall(r"write\S*", code) == ["write"]
     assert "secrets" not in code and "GITHUB_TOKEN" not in code
     assert "pull_request_target" not in code and "workflow_run" not in code
     assert "persist-credentials: false" in code
@@ -39,9 +44,10 @@ def test_every_action_is_pinned_to_a_full_commit():
     uses = re.findall(r"^\s*-?\s*uses:\s*(\S+)", code, re.M)
     assert uses
     for ref in uses:
-        assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", ref), ref
-    # Steps only: no reusable workflow call at job level.
-    assert not re.search(r"^  [\w-]+:\n(?:    .*\n)*?    uses:", code + "\n", re.M)
+        assert re.fullmatch(r"[\w.-]+/[\w.-]+(?:/[\w./-]+)?@[0-9a-f]{40}", ref), ref
+    # Steps only, except the one reusable workflow call that runs the verification report.
+    calls = re.findall(r"^  ([\w-]+):\n(?:(?:    .*)?\n)*?    uses:", code + "\n", re.M)
+    assert calls == ["report"]
 
 
 def test_matrix_runs_on_both_native_architectures():
