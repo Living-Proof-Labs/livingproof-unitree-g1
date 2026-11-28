@@ -200,7 +200,44 @@ def _resolved(tag, lookup=None):
     return lookup(f"refs/tags/{tag}^{{}}") or lookup(f"refs/tags/{tag}")
 
 
+def _wrong_comments(references, lookup=None):
+    """Each reference whose # vX.Y.Z comment is not the tag of its pinned commit."""
+    return [
+        f"{name} {path}: # {tag} is not commit {sha}"
+        for name, path, sha, tag in references
+        if _resolved(tag, lookup) != sha
+    ]
+
+
+def test_all_three_pins_with_the_same_wrong_comment_are_caught_without_the_network():
+    sha = "5ae0af9a34f13f1d4f190fec07c9cd659eda4333"
+    table = {"refs/tags/v3.13.0^{}": sha, "refs/tags/v3.13.1^{}": "c" * 40}
+    references = [
+        (".github/workflows/test.yml", ".github/workflows/report.yml", sha, "v3.13.1"),
+        (".github/workflows/test.yml", "site", sha, "v3.13.1"),
+        (".github/workflows/manual.yml", "site", sha, "v3.13.1"),
+    ]
+    assert len(_wrong_comments(references, lambda ref: table.get(ref, ""))) == 3
+    right = [(n, p, sha, "v3.13.0") for n, p, _, _ in references]
+    assert _wrong_comments(right, lambda ref: table.get(ref, "")) == []
+
+
 @pytest.mark.skipif(not os.environ.get("LIVINGPROOF_NETWORK"), reason="set LIVINGPROOF_NETWORK=1")
 def test_each_action_comment_tag_resolves_to_the_pinned_commit():
-    for name, path, sha, tag in _action_references():
-        assert _resolved(tag) == sha, f"{name} {path}: # {tag} is not commit {sha}"
+    assert _wrong_comments(_action_references()) == []
+
+
+def test_ci_runs_the_real_tag_check_with_the_network_and_a_skip_fails_it():
+    steps = DOC["jobs"]["test"]["steps"]
+    step = next(s for s in steps if s.get("name") == "Action pin comments name the real tags")
+    assert step["env"] == {"LIVINGPROOF_NETWORK": "1"}
+    assert "continue-on-error" not in step
+    run = step["run"]
+    assert "set -euo pipefail" in run
+    assert (
+        "tests/test_verification_workflow.py::test_each_action_comment_tag_resolves_to_the_pinned_commit"
+        in run
+    )
+    assert "! grep -qi skipped" in run
+    # The test job is in the gate, so a failing step stops the merge.
+    assert "test" in DOC["jobs"]["verification-gate"]["needs"]

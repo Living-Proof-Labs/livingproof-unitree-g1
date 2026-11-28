@@ -32,6 +32,17 @@ jobs:
         run: uv sync --locked --python python3
       - name: Test
         run: MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa uv run pytest tests
+      # The pin comments must name the real tag of their commit. This test needs the network
+      # (a read-only git ls-remote of the Action), so the step above, which runs without it,
+      # skips it. Here it runs with the network on and a skip fails the step, so all three
+      # pins carrying the same wrong # vX.Y.Z comment cannot pass CI.
+      - name: Action pin comments name the real tags
+        env:
+          LIVINGPROOF_NETWORK: '1'
+        run: |
+          set -euo pipefail
+          uv run pytest -q -rs "tests/test_verification_workflow.py::test_each_action_comment_tag_resolves_to_the_pinned_commit" | tee "$RUNNER_TEMP/action-pins.txt"
+          ! grep -qi skipped "$RUNNER_TEMP/action-pins.txt"
       - name: Ruff
         run: uv run ruff check . && uv run ruff format --check .
   report:
