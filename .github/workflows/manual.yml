@@ -79,6 +79,9 @@ jobs:
           github-token: ${{ github.token }}
       # History carries over from the last Pages deployment. The section lands outside
       # artifacts/manual, which the manual build wipes, and is added before the seal.
+      - name: Place the thresholds the report cites under media
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
+        run: python tools/docs/reports_section.py place-thresholds artifacts/verification-report
       - name: Build the reports section
         id: reports
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.release_tag != ''

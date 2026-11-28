@@ -2,6 +2,7 @@
 """Choose the Test run a release publishes reports from, and add them to the sealed manual.
 
     python tools/docs/reports_section.py select-run
+    python tools/docs/reports_section.py place-thresholds artifacts/verification-report
 
 A release publishes Unitree G1's reports at <site>/reports/. They come from the
 `verification-report` artifact of the `Test` run for the released commit, never from a
@@ -13,6 +14,7 @@ so the seal covers every published report.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -105,9 +107,60 @@ def _api(token):
     return call
 
 
+def _cited(node):
+    """Every thresholds citation in a report: its uri and the digest it names."""
+    if isinstance(node, dict):
+        if node.get("role") == "thresholds" and isinstance(node.get("uri"), str):
+            yield node["uri"], node.get("sha256")
+        for value in node.values():
+            yield from _cited(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _cited(value)
+
+
+def place_thresholds(runs):
+    """Put the thresholds a report cites under media/ where the cited path expects them.
+
+    One evaluator route cites `media/thresholds.json`. The Action's collect step writes the
+    file at the run folder root, where the other route cites it, and the reporter's site
+    command refuses a citation it cannot find. The root file is copied
+    only when its bytes are the cited digest. Nothing else is moved, an existing file is
+    left alone, and a citation that leaves the run folder is ignored.
+    """
+    placed = []
+    for report in sorted(Path(runs).glob("*/*/report.json")):
+        folder = report.parent
+        for uri, digest in sorted(set(_cited(json.loads(report.read_text())))):
+            parts = Path(uri).parts
+            if uri == "thresholds.json" or len(parts) != 2 or parts[0] != "media":
+                continue
+            if parts[1] != "thresholds.json":
+                continue
+            target = folder / uri
+            if target.exists():
+                continue
+            source = folder / "thresholds.json"
+            if not source.is_file():
+                raise ValueError(f"{folder}: cites {uri} but has no thresholds.json")
+            if hashlib.sha256(source.read_bytes()).hexdigest() != digest:
+                raise ValueError(f"{folder}: thresholds.json does not match the digest of {uri}")
+            target.parent.mkdir(exist_ok=True)
+            shutil.copyfile(source, target)
+            placed.append(target)
+    return placed
+
+
 def main(argv):
+    if len(argv) == 2 and argv[0] == "place-thresholds":
+        try:
+            for target in place_thresholds(argv[1]):
+                print(f"Placed {target}")
+        except ValueError as error:
+            raise SystemExit(str(error)) from None
+        return
     if argv != ["select-run"]:
-        raise SystemExit("usage: reports_section.py select-run")
+        raise SystemExit("usage: reports_section.py select-run | place-thresholds RUNS_DIR")
     env = os.environ
     try:
         run_id = choose_run(

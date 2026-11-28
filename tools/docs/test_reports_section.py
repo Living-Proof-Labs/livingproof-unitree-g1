@@ -208,15 +208,15 @@ class AddReportsTests(unittest.TestCase):
         self.assertIn('os.environ.get("REPORTS_DIR")', source)
 
 
-# Test run 46185182030: the reports section failed on corner-left with "media/thresholds.json
-# is cited by the evaluator results but is not in the run folder". The world-graded scenario
+# Test run 46185182030: the reports section failed on one run with "media/thresholds.json
+# is cited by the evaluator results but is not in the run folder". One evaluator
 # route cites the thresholds under media/, and the Action's collect step writes them at the
-# run folder's root, where the walk-hallway route cites them.
+# run folder's root, where the other route cites them.
 THRESHOLDS = b'{"limits": {"time_limit": 27.0}}\n'
 
 
 def run_folder(parent, uri, thresholds=THRESHOLDS, cited=None):
-    run = parent / "corner-left" / "stock"
+    run = parent / "first" / "stock"
     run.mkdir(parents=True)
     if thresholds is not None:
         (run / "thresholds.json").write_bytes(thresholds)
@@ -283,7 +283,7 @@ class PlaceThresholdsTests(unittest.TestCase):
                     "artifacts/verification-report",
                 )
                 self.assertEqual(
-                    placed["name"], "Place the thresholds the scenario route cites under media"
+                    placed["name"], "Place the thresholds the report cites under media"
                 )
                 self.assertEqual(placed.get("if"), steps[index].get("if"))
 

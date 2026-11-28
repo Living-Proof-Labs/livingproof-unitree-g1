@@ -106,7 +106,11 @@ def test_reports_section_is_built_from_the_same_runs_report_on_every_run():
         "name": "verification-report",
         "path": "artifacts/verification-report",
     }
-    site = job["steps"][2]
+    place = job["steps"][2]
+    assert place["run"] == (
+        "python3 tools/docs/reports_section.py place-thresholds artifacts/verification-report"
+    )
+    site = job["steps"][3]
     found = SITE_STEP.fullmatch(site["uses"])
     assert found is not None
     assert found["sha"] == REPORT["uses"].rsplit("@", 1)[1]
@@ -118,7 +122,7 @@ def test_reports_section_is_built_from_the_same_runs_report_on_every_run():
         "restore-history": "false",
         "site-url": "https://docs.livingprooflabs.com/livingproof-unitree-g1/",
     }
-    assert len(job["steps"]) == 3
+    assert len(job["steps"]) == 4
 
 
 def test_a_reports_section_that_cannot_be_built_fails_the_gate_too():

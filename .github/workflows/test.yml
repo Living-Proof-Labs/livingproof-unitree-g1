@@ -63,6 +63,8 @@ jobs:
         with:
           name: verification-report
           path: artifacts/verification-report
+      - name: Place the thresholds the report cites under media
+        run: python3 tools/docs/reports_section.py place-thresholds artifacts/verification-report
       - uses: Living-Proof-Labs/verification-reports-action/site@1d25fc42ebe85f68663240b5908a4bfa5652892e # v3.12.4
         with:
           runs-dir: artifacts/verification-report
