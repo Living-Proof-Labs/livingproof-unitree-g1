@@ -360,6 +360,33 @@ class WorkflowTests(unittest.TestCase):
         build = self.step("Build and check manual")
         self.assertEqual(build["env"]["REPORTS_DIR"], "${{ steps.reports.outputs.reports-dir }}")
 
+    def test_the_manual_build_uses_the_docs_venv_after_the_reports_action(self):
+        # The reports site action prepends its own isolated venv (no PyYAML) to
+        # GITHUB_PATH. A bare `python tools/docs/build.py` after that step then
+        # fails with ModuleNotFoundError: No module named 'yaml' on a release.
+        # Match booster-t1: install the lock into .cache/docs-venv and put that
+        # venv first on PATH in the same step as build.py.
+        install = self.step("Install docs dependencies")
+        self.assertIn("python -m venv .cache/docs-venv", install["run"])
+        self.assertIn(
+            ".cache/docs-venv/bin/pip install -r tools/docs/requirements.lock",
+            install["run"],
+        )
+        names = self.names()
+        self.assertLess(
+            names.index("Install docs dependencies"), names.index("Build the reports section")
+        )
+        self.assertLess(
+            names.index("Build the reports section"), names.index("Build and check manual")
+        )
+        build = self.step("Build and check manual")
+        self.assertIn('export PATH="$PWD/.cache/docs-venv/bin:$PATH"', build["run"])
+        self.assertIn("python tools/docs/build.py", build["run"])
+        self.assertLess(
+            build["run"].index(".cache/docs-venv/bin"),
+            build["run"].index("python tools/docs/build.py"),
+        )
+
     def test_manual_and_test_workflow_use_the_same_action_release(self):
         site = self.step("Build the reports section")
         report = TEST["jobs"]["report"]["uses"]

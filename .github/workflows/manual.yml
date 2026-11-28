@@ -54,7 +54,10 @@ jobs:
         with:
           version: '3.54.0'
       - name: Install docs dependencies
-        run: python -m pip install -r tools/docs/requirements.lock
+        run: |
+          python -m venv .cache/docs-venv
+          .cache/docs-venv/bin/pip install -r tools/docs/requirements.lock
+          echo "$PWD/.cache/docs-venv/bin" >> "$GITHUB_PATH"
       - name: Test cache identity contract
         run: python -m unittest discover -s tools/docs/tests
       - name: Test release identity and served bytes
@@ -93,7 +96,9 @@ jobs:
           site-url: https://docs.livingprooflabs.com/livingproof-unitree-g1/
           upload-artifact: 'false'
       - name: Build and check manual
-        run: python tools/docs/build.py
+        run: |
+          export PATH="$PWD/.cache/docs-venv/bin:$PATH"
+          python tools/docs/build.py
         env:
           RELEASE_METADATA: ${{ runner.temp }}/unitree-release.json
           REPORTS_DIR: ${{ steps.reports.outputs.reports-dir }}
