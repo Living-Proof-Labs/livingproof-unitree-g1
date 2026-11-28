@@ -34,13 +34,28 @@ jobs:
         run: MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa uv run pytest tests
       - name: Ruff
         run: uv run ruff check . && uv run ruff format --check .
+  report:
+    name: Verification report
+    # The Verification Reports Action runs every definition under verifications/ against this
+    # commit and uploads the reports as the `verification-report` artifact. A robot FAIL grade
+    # is the result, not a CI failure; only a run that cannot write a report fails this job.
+    # The Action's comment job declares pull-requests: write, which a caller must grant.
+    # comment stays false, so nothing is ever posted.
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: Living-Proof-Labs/verification-reports-action/.github/workflows/report.yml@1d25fc42ebe85f68663240b5908a4bfa5652892e # v3.12.4
+    with:
+      definitions: verifications/*.toml
+      evaluators: evaluators.yml
   verification-gate:
     name: Robot verification gate
     if: always()
-    needs: [test]
+    needs: [test, report]
     runs-on: ubuntu-24.04
     steps:
-      - name: Require the complete test matrix to pass
+      - name: Require the complete test matrix and a written report
         env:
           TEST_RESULT: ${{ needs.test.result }}
-        run: test "$TEST_RESULT" = success
+          REPORT_RESULT: ${{ needs.report.result }}
+        run: test "$TEST_RESULT" = success && test "$REPORT_RESULT" = success
