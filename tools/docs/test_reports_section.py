@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The release publishes the reports section inside the sealed manual."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from release_identity import seal, verify  # noqa: E402
-from reports_section import add_reports, choose_run  # noqa: E402
+from reports_section import add_reports, choose_run, place_thresholds  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 MANUAL = yaml.load((ROOT / ".github/workflows/manual.yml").read_text(), Loader=yaml.BaseLoader)
@@ -205,6 +206,86 @@ class AddReportsTests(unittest.TestCase):
         self.assertLess(source.index("check_brand(html"), source.index("add_reports("))
         self.assertLess(source.index("add_reports("), source.index("seal(html, release)"))
         self.assertIn('os.environ.get("REPORTS_DIR")', source)
+
+
+# Test run 46185182030: the reports section failed on corner-left with "media/thresholds.json
+# is cited by the evaluator results but is not in the run folder". The world-graded scenario
+# route cites the thresholds under media/, and the Action's collect step writes them at the
+# run folder's root, where the walk-hallway route cites them.
+THRESHOLDS = b'{"limits": {"time_limit": 27.0}}\n'
+
+
+def run_folder(parent, uri, thresholds=THRESHOLDS, cited=None):
+    run = parent / "corner-left" / "stock"
+    run.mkdir(parents=True)
+    if thresholds is not None:
+        (run / "thresholds.json").write_bytes(thresholds)
+    digest = cited or hashlib.sha256(THRESHOLDS).hexdigest()
+    cites = [
+        {"role": "manifest", "uri": "manifest.json", "sha256": "0" * 64},
+        {"role": "thresholds", "uri": uri, "sha256": digest},
+    ]
+    (run / "report.json").write_text(json.dumps({"groups": [{"evaluator": {"files": cites}}]}))
+    return run
+
+
+class PlaceThresholdsTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.parent = Path(self.dir.name)
+
+    def test_the_media_citation_is_met_with_the_checked_file(self):
+        run = run_folder(self.parent, "media/thresholds.json")
+        self.assertEqual(place_thresholds(self.parent), [run / "media/thresholds.json"])
+        self.assertEqual((run / "media/thresholds.json").read_bytes(), THRESHOLDS)
+        self.assertEqual((run / "thresholds.json").read_bytes(), THRESHOLDS)
+
+    def test_a_root_citation_changes_nothing(self):
+        run = run_folder(self.parent, "thresholds.json")
+        self.assertEqual(place_thresholds(self.parent), [])
+        self.assertFalse((run / "media").exists())
+
+    def test_a_file_that_is_not_the_cited_bytes_is_refused(self):
+        run = run_folder(self.parent, "media/thresholds.json", cited="f" * 64)
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            place_thresholds(self.parent)
+        self.assertFalse((run / "media").exists())
+
+    def test_a_missing_file_is_refused(self):
+        run_folder(self.parent, "media/thresholds.json", thresholds=None)
+        with self.assertRaisesRegex(ValueError, "has no thresholds.json"):
+            place_thresholds(self.parent)
+
+    def test_a_cited_file_that_is_already_there_is_left_alone(self):
+        run = run_folder(self.parent, "media/thresholds.json")
+        (run / "media").mkdir()
+        (run / "media/thresholds.json").write_bytes(b"other")
+        self.assertEqual(place_thresholds(self.parent), [])
+        self.assertEqual((run / "media/thresholds.json").read_bytes(), b"other")
+
+    def test_a_citation_that_leaves_the_run_folder_is_ignored(self):
+        run = run_folder(self.parent, "../thresholds.json")
+        self.assertEqual(place_thresholds(self.parent), [])
+        self.assertFalse((run.parent / "thresholds.json").exists())
+
+    def test_both_site_steps_place_the_thresholds_just_before_building(self):
+        for name, steps, command in [
+            ("manual", BUILD["steps"], "python"),
+            ("test", TEST["jobs"]["reports-site"]["steps"], "python3"),
+        ]:
+            with self.subTest(name):
+                index = next(i for i, s in enumerate(steps) if "site@" in s.get("uses", ""))
+                placed = steps[index - 1]
+                self.assertEqual(
+                    placed["run"],
+                    f"{command} tools/docs/reports_section.py place-thresholds "
+                    "artifacts/verification-report",
+                )
+                self.assertEqual(
+                    placed["name"], "Place the thresholds the scenario route cites under media"
+                )
+                self.assertEqual(placed.get("if"), steps[index].get("if"))
 
 
 class WorkflowTests(unittest.TestCase):
