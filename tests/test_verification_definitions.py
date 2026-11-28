@@ -178,7 +178,6 @@ def test_lock_holds_none_of_the_fields_the_action_refuses(id_):
     # The Action resolves these from the release tag and passes them to the verifier.
     assert set(releases["verifier"]) == {"repository", "tag"}
     assert set(releases["reporter"]) == {"repository", "tag", "commit"}
-    assert "evaluators" not in _lock(id_)
 
 
 def test_every_pinned_release_is_a_tag_with_a_full_commit(id_):
@@ -303,3 +302,57 @@ def test_lock_tool_refuses_a_ref_that_is_not_a_tag_here(tmp_path):
     path.write_text(path.read_text().replace("v2.3.41", "v9.9.9"))
     with pytest.raises(SystemExit, match="not a tag in this checkout"):
         tool.drift(root)
+
+
+# First real run (Test run 46183469140, 28 Nov 2026): scenario-media failed on both corner
+# definitions with "wrapper scenario-media needs evaluator-commit; a world-graded scenario
+# cannot run without the lock pin". A world-graded scenario (procedure `scenario`) keeps the
+# verifier's own tools, which read the Scenario evaluator pin from the lock. The Action does
+# not read that pin, so the lock must carry it. A walk-hallway definition runs the evaluator
+# from the evaluators.yml line instead and needs no lock entry.
+
+
+def _scenario_evaluator_line():
+    for line in (ROOT / "evaluators.yml").read_text().splitlines():
+        found = re.fullmatch(
+            r"- (Living-Proof-Labs/livingproof-evaluator-scenario)@(v\d+\.\d+\.\d+)/.*", line
+        )
+        if found:
+            return found[1], found[2]
+    raise AssertionError("evaluators.yml declares no Scenario evaluator")
+
+
+def test_world_graded_locks_carry_the_scenario_evaluator_pin():
+    repository, tag = _scenario_evaluator_line()
+    for id_ in ARCHIVED:
+        lock = _lock(id_)
+        if lock["procedure"] != "scenario":
+            continue
+        assert lock["evaluators"] == {
+            "livingproof-evaluator-scenario": {
+                "repository": repository,
+                "tag": tag,
+                "commit": lock["evaluators"]["livingproof-evaluator-scenario"]["commit"],
+            }
+        }, id_
+        assert re.fullmatch(
+            r"[0-9a-f]{40}", lock["evaluators"]["livingproof-evaluator-scenario"]["commit"]
+        )
+
+
+def test_walk_hallway_locks_leave_the_evaluators_to_evaluators_yml():
+    for id_ in ARCHIVED:
+        if _lock(id_)["procedure"] == "walk-hallway":
+            assert "evaluators" not in _lock(id_), id_
+
+
+def test_lock_tool_keeps_the_scenario_evaluator_pin(tmp_path):
+    tool = _load_lock_tool()
+    root = _tree(tmp_path)
+    path = root / "verifications/unitree-g1-stock-mujoco-corner-left.lock.json"
+    before = json.loads(path.read_text())["evaluators"]
+    (root / "configurations/stock.json").write_text(
+        (root / "configurations/stock.json").read_text() + "\n"
+    )
+    tool.write(root)
+    assert json.loads(path.read_text())["evaluators"] == before
