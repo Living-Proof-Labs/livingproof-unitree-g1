@@ -78,7 +78,8 @@ class PagesDeliveryTests(unittest.TestCase):
 
     def test_privileges_tokens_and_final_lock_boundary(self):
         self.assertEqual(DOC["permissions"], {"contents": "read"})
-        self.assertNotIn("permissions", BUILD)
+        # actions: read lets the build download the report artifact and the last Pages artifact.
+        self.assertEqual(BUILD["permissions"], {"contents": "read", "actions": "read"})
         self.assertEqual(
             DEPLOY["permissions"], {"contents": "read", "pages": "write", "id-token": "write"}
         )

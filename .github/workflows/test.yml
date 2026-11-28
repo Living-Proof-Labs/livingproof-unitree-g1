@@ -34,13 +34,53 @@ jobs:
         run: MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa uv run pytest tests
       - name: Ruff
         run: uv run ruff check . && uv run ruff format --check .
+  report:
+    name: Verification report
+    # The Verification Reports Action runs every definition under verifications/ against this
+    # commit and uploads the reports as the `verification-report` artifact. A robot FAIL grade
+    # is the result, not a CI failure; only a run that cannot write a report fails this job.
+    # The Action's comment job declares pull-requests: write, which a caller must grant.
+    # comment stays false, so nothing is ever posted.
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: Living-Proof-Labs/verification-reports-action/.github/workflows/report.yml@5ae0af9a34f13f1d4f190fec07c9cd659eda4333 # v3.13.0
+    with:
+      definitions: verifications/*.toml
+      evaluators: evaluators.yml
+  reports-site:
+    name: Reports section
+    # Builds the section a release publishes, from this run's own report artifact, so a report
+    # that cannot be published fails here and not at the release. History is restored only when
+    # a release deploys. A pull request run uploads the section as an artifact.
+    needs: report
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: verification-report
+          path: artifacts/verification-report
+      - name: Place the thresholds the report cites under media
+        run: python3 tools/docs/reports_section.py place-thresholds artifacts/verification-report
+      - uses: Living-Proof-Labs/verification-reports-action/site@5ae0af9a34f13f1d4f190fec07c9cd659eda4333 # v3.13.0
+        with:
+          runs-dir: artifacts/verification-report
+          output-dir: artifacts/reports-site/reports
+          evaluators: evaluators.yml
+          restore-history: 'false'
+          site-url: https://docs.livingprooflabs.com/livingproof-unitree-g1/
   verification-gate:
     name: Robot verification gate
     if: always()
-    needs: [test]
+    needs: [test, report, reports-site]
     runs-on: ubuntu-24.04
     steps:
-      - name: Require the complete test matrix to pass
+      - name: Require the complete test matrix, a written report and a publishable section
         env:
           TEST_RESULT: ${{ needs.test.result }}
-        run: test "$TEST_RESULT" = success
+          REPORT_RESULT: ${{ needs.report.result }}
+          SITE_RESULT: ${{ needs.reports-site.result }}
+        run: test "$TEST_RESULT" = success && test "$REPORT_RESULT" = success && test "$SITE_RESULT" = success

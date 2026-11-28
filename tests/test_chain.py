@@ -53,7 +53,8 @@ def test_ci_runs_the_suite_on_pull_request():
     assert "\n  pull_request:\n" in text
     assert "\n  push:\n    branches: [main]\n" in text
     assert "permissions:\n  contents: read\n" in text
-    assert text.count("permissions:") == 1
+    # The top-level block, and the report job that calls the Verification Reports Action.
+    assert text.count("permissions:") == 2
     assert "ubuntu-24.04" in text and "ubuntu-24.04-arm" in text
     assert "MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa uv run pytest tests" in text
     assert "uv run ruff check ." in text
@@ -61,7 +62,13 @@ def test_ci_runs_the_suite_on_pull_request():
     uses = re.findall(r"uses:\s*(\S+)", text)
     manual_uses = set(re.findall(r"uses:\s*(\S+)", manual))
     assert uses
-    assert set(uses) <= manual_uses
+    # Every action also used by the manual workflow is pinned to the same commit there. The one
+    # reusable workflow call (the verification report) is not a step action.
+    calls = [u for u in uses if "/.github/workflows/" in u]
+    assert len(calls) == 1 and calls[0].startswith(
+        "Living-Proof-Labs/verification-reports-action/.github/workflows/report.yml@"
+    )
+    assert set(uses) - set(calls) <= manual_uses
     assert "actions/checkout@11d5960a326750d5838078e36cf38b85af677262" in uses
     assert "actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065" in uses
     assert "upload-artifact" not in text and "deploy-pages" not in text

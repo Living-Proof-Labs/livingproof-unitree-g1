@@ -35,6 +35,7 @@ nav:
   - Reference:
       - Tasks: tasks.md
   - Verification: verification.md
+  - Verification reports: https://docs.livingprooflabs.com/livingproof-unitree-g1/reports/
   - Contribute: contribute.md
   - Version and source: version.md
   - Help / report an issue: https://github.com/Living-Proof-Labs/livingproof-unitree-g1/issues

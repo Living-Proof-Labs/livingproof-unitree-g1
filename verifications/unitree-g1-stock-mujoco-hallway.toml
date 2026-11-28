@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Unitree G1 with its stock controller walks the hallway in MuJoCo (walk-hallway 0.1.0, hallway-open 0.1.0, 3 trials).
+# Ported from livingproof-verification (archived 24 Nov 2026) with the same scenario, world,
+# plan and specs release. The robot under test is this repository at the commit the workflow
+# runs on; `ref` only declares the release the lock was last refreshed against.
+format = "livingproof-verification-definition/0.1.0"
+id = "unitree-g1-stock-mujoco-hallway"
+procedure = "walk-hallway"
+scenario = "walk-hallway@0.1.0"
+
+[robot]
+repository = "Living-Proof-Labs/livingproof-unitree-g1"
+ref = "v2.3.41"
+configurations = ["stock"]
+
+[world]
+id = "hallway-open"
+version = "0.1.0"
+repository = "Living-Proof-Labs/livingproof-worlds"
+tag = "v1.1.0"
+
+[plan]
+trials = { count = 3 }
+command_speed = 0.5
+recording = { max_gap_seconds = 0.05 }
+
+[releases.specs]
+repository = "Living-Proof-Labs/robot-capability-specs"
+tag = "v2.3.0"

@@ -42,7 +42,8 @@ def _json_documents():
     tracked = subprocess.run(
         ["git", "ls-files", "*.json"], cwd=ROOT, capture_output=True, text=True, check=False
     ).stdout.split()
-    paths = {ROOT / p for p in tracked} | set(ROOT.glob("*.json"))
+    paths = {ROOT / p for p in tracked if not p.startswith("verifications/")}
+    paths |= set(ROOT.glob("*.json"))
     paths |= set((ROOT / "configurations").glob("*.json"))
     return sorted(p for p in paths if p.is_file() and "tests/data" not in p.as_posix())
 
@@ -127,10 +128,10 @@ def test_renovate_config_tracks_no_world_or_lock():
 def test_names_are_searched_in_every_text_file_not_only_listed_suffixes():
     """test_scenario_neutral.py reads only listed suffixes; a .sh or .json5 file is skipped."""
     from test_scenario_neutral import (
-        ALLOW,
         LEGACY_EVIDENCE,
         NAMES,
         SKIP_DIRS,
+        allowed,
         declaration_text,
     )
 
@@ -139,7 +140,7 @@ def test_names_are_searched_in_every_text_file_not_only_listed_suffixes():
         relative = path.relative_to(ROOT)
         if not path.is_file() or any(part in SKIP_DIRS for part in relative.parts):
             continue
-        if relative in ALLOW or relative in LEGACY_EVIDENCE:
+        if allowed(relative) or relative in LEGACY_EVIDENCE:
             continue
         try:
             text = path.read_text(encoding="utf-8")
