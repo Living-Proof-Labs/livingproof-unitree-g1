@@ -70,6 +70,13 @@
       "max_gap_seconds": 0.05
     }
   },
+  "evaluators": {
+    "livingproof-evaluator-scenario": {
+      "repository": "Living-Proof-Labs/livingproof-evaluator-scenario",
+      "tag": "v1.6.0",
+      "commit": "5eb435ac42d121708e668ceb049abfd2519b42ab"
+    }
+  },
   "sources": {
     "world": {
       "path": "worlds/hallway-corner/0.2.0/world.json",
