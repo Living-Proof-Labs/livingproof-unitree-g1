@@ -7,9 +7,12 @@ posted, a robot FAIL grade cannot fail the gate, and a run that wrote no report 
 """
 
 import json
+import os
 import re
+import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -130,3 +133,74 @@ def test_a_reports_section_that_cannot_be_built_fails_the_gate_too():
     assert gate["needs"] == ["test", "report", "reports-site"]
     assert gate["steps"][0]["env"]["SITE_RESULT"] == "${{ needs.reports-site.result }}"
     assert 'test "$SITE_RESULT" = success' in gate["steps"][0]["run"]
+
+
+# The three places this repository calls the Verification Reports Action. They move together.
+ACTION = "Living-Proof-Labs/verification-reports-action"
+ACTION_FILES = (".github/workflows/test.yml", ".github/workflows/manual.yml")
+ACTION_REFERENCE = re.compile(
+    rf"^\s*(?:-\s+)?(?:uses:\s+)?{ACTION}/(?P<path>\.github/workflows/report\.yml|site)"
+    r"@(?P<sha>[0-9a-f]{40}) # (?P<tag>v\d+\.\d+\.\d+)$",
+    re.M,
+)
+# v3.13.0 is the first release that has the reporter draw the Pinned inputs HTML section
+# (verification-reports-action#87). This repository adopts the Action from that release on.
+FIRST_ADOPTED = (3, 13, 0)
+
+
+def _action_references():
+    found = []
+    for name in ACTION_FILES:
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert text.count(f"{ACTION}/") == len(ACTION_REFERENCE.findall(text)), (
+            f"{name}: every reference to the Action needs a full sha and a # vX.Y.Z comment"
+        )
+        found += [(name, m["path"], m["sha"], m["tag"]) for m in ACTION_REFERENCE.finditer(text)]
+    return found
+
+
+def test_three_action_references_pin_one_release_and_name_its_tag():
+    found = _action_references()
+    assert sorted((name, path) for name, path, _, _ in found) == [
+        (".github/workflows/manual.yml", "site"),
+        (".github/workflows/test.yml", ".github/workflows/report.yml"),
+        (".github/workflows/test.yml", "site"),
+    ]
+    assert len({(sha, tag) for _, _, sha, tag in found}) == 1, "re-pin all three together"
+
+
+def test_the_action_is_pinned_at_or_after_the_first_adopted_release():
+    tag = _action_references()[0][3]
+    assert tuple(int(x) for x in tag[1:].split(".")) >= FIRST_ADOPTED, tag
+
+
+def test_a_comment_tag_that_resolves_elsewhere_is_caught_without_the_network():
+    table = {"refs/tags/v1.0.0^{}": "a" * 40, "refs/tags/v1.1.0": "b" * 40}
+
+    def lookup(ref):
+        return table.get(ref, "")
+
+    assert _resolved("v1.0.0", lookup) == "a" * 40  # an annotated tag peels to its commit
+    assert _resolved("v1.1.0", lookup) == "b" * 40  # a lightweight tag is the commit
+    assert _resolved("v1.2.0", lookup) == ""  # a tag that does not exist matches no pin
+
+
+def _resolved(tag, lookup=None):
+    def ls_remote(ref):
+        out = subprocess.run(
+            ["git", "ls-remote", f"https://github.com/{ACTION}.git", ref],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        ).stdout.split()
+        return out[0] if out else ""
+
+    lookup = lookup or ls_remote
+    return lookup(f"refs/tags/{tag}^{{}}") or lookup(f"refs/tags/{tag}")
+
+
+@pytest.mark.skipif(not os.environ.get("LIVINGPROOF_NETWORK"), reason="set LIVINGPROOF_NETWORK=1")
+def test_each_action_comment_tag_resolves_to_the_pinned_commit():
+    for name, path, sha, tag in _action_references():
+        assert _resolved(tag) == sha, f"{name} {path}: # {tag} is not commit {sha}"
