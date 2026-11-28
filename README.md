@@ -7,7 +7,7 @@ Living Proof Labs robot package for the Unitree G1 humanoid, in the [robot-capab
 
 Living Proof Labs does not train controllers. A robot is checked only with a controller its maker or a maintained project has already published, run unchanged.
 
-This package publishes the adapter and the configuration profiles. It does not select a world or a scenario. [livingproof-verification](https://github.com/Living-Proof-Labs/livingproof-verification) pins a released tag of this repository and owns those integration pins.
+This package publishes the adapter and the configuration profiles. The adapter does not select a world or a scenario. The definitions in `verifications/` do, for CI only: every change is checked with the [Verification Reports Action](https://github.com/Living-Proof-Labs/verification-reports-action), and each release publishes [Unitree G1's verification reports](https://docs.livingprooflabs.com/livingproof-unitree-g1/reports/). The earlier results are kept in the archived [livingproof-verification reports](https://docs.livingprooflabs.com/livingproof-verification/reports/index.html).
 
 ## Files
 
