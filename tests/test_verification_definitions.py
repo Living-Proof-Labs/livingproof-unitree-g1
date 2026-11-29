@@ -217,6 +217,40 @@ def test_evaluators_are_three_pinned_lines():
     assert sorted(names) == ["health", "run", "scenario"]
 
 
+# Run Integrity shows its checks as facts rows from evaluator-run v1.12.0 on (#145,
+# livingproof-evaluator-run#95). The rows reach the report only through a verifier that passes
+# descriptor.facts through and a reporter that draws them: capability-verifier v4.2.1 and
+# capability-report v3.27.0, the pair Reports Action v4.1.1 pins.
+FACTS_ROWS = {"run": (1, 12, 0)}
+FACTS_VERIFIER = (4, 2, 1)
+FACTS_REPORTER = (3, 27, 0)
+
+
+def _version(tag):
+    return tuple(int(part) for part in tag.removeprefix("v").split("."))
+
+
+def _evaluator_versions():
+    found = re.findall(
+        r"^- Living-Proof-Labs/livingproof-evaluator-(\w+)@(v\d+\.\d+\.\d+)/",
+        (ROOT / "evaluators.yml").read_text(),
+        re.M,
+    )
+    return {name: _version(tag) for name, tag in found}
+
+
+def test_run_integrity_is_pinned_at_a_release_that_writes_facts_rows():
+    versions = _evaluator_versions()
+    for name, first in FACTS_ROWS.items():
+        assert versions[name] >= first, f"evaluator-{name} {versions[name]} < {first}"
+
+
+def test_locks_name_a_verifier_and_reporter_that_carry_facts_rows(id_):
+    releases = _lock(id_)["releases"]
+    assert _version(releases["verifier"]["tag"]) >= FACTS_VERIFIER
+    assert _version(releases["reporter"]["tag"]) >= FACTS_REPORTER
+
+
 # The lock tool: every field it owns is checked, and a relock repairs it.
 
 
