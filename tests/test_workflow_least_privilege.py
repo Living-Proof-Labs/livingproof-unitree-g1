@@ -4,9 +4,14 @@
 import re
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 TEST = WORKFLOWS / "test.yml"
+# The one step that may hold the job's read-only token (#149). It reads the GitHub REST API, and a
+# hosted runner's shared anonymous quota (60 an hour per IP) was already used up: HTTP 403.
+TOKEN_STEP = "Brand lock and guidelines pins match their releases"
 
 
 def _code(text: str) -> str:
@@ -25,9 +30,31 @@ def test_test_workflow_is_read_only_and_uses_no_secrets():
     granted = re.search(r"^    permissions:\n((?:      .+\n)+)", report, re.M).group(1)
     assert granted.split() == ["contents:", "read", "pull-requests:", "write"]
     assert re.findall(r"write\S*", code) == ["write"]
-    assert "secrets" not in code and "GITHUB_TOKEN" not in code
+    assert "secrets" not in code
     assert "pull_request_target" not in code and "workflow_run" not in code
     assert "persist-credentials: false" in code
+
+
+def test_only_the_brand_lock_network_step_gets_the_read_only_token():
+    code = _code(TEST.read_text(encoding="utf-8"))
+    # Two mentions, both on the one env line: the variable name and github.token. No job- or
+    # workflow-level env, no secrets.GITHUB_TOKEN, no GH_TOKEN, no other step.
+    assert re.findall(r"GITHUB_TOKEN|GH_TOKEN|github\.token|secrets\.", code) == [
+        "GITHUB_TOKEN",
+        "github.token",
+    ]
+    doc = yaml.load(TEST.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    assert "env" not in doc and all("env" not in job for job in doc["jobs"].values())
+    holders = [
+        step.get("name")
+        for job in doc["jobs"].values()
+        for step in job.get("steps", [])
+        if "GITHUB_TOKEN" in step.get("env", {})
+    ]
+    assert holders == [TOKEN_STEP]
+    (step,) = [s for s in doc["jobs"]["test"]["steps"] if s.get("name") == TOKEN_STEP]
+    assert step["env"] == {"LIVINGPROOF_NETWORK": "1", "GITHUB_TOKEN": "${{ github.token }}"}
+    assert "GITHUB_TOKEN" not in step["run"]
 
 
 def test_test_workflow_triggers_on_pull_requests_and_main():

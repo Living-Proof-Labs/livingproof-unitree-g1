@@ -55,6 +55,20 @@ jobs:
           set -euo pipefail
           uv run pytest -q -rs tests/test_verification_lock_pins.py | tee "$RUNNER_TEMP/lock-pins.txt"
           ! grep -qi skipped "$RUNNER_TEMP/lock-pins.txt"
+      # The remaining network-gated tests: the docs brand lock against the real guidelines
+      # release, the recorded shared release interface and the release-gate pin at the pinned
+      # guidelines tag (#149). A skip fails the step, and test_network_tests_in_ci.py fails if a
+      # network test is in no step. The brand-lock test reads the GitHub REST API, and hosted
+      # runners share one anonymous quota per IP, so this step alone gets the job's read-only
+      # token (contents: read; test_workflow_least_privilege.py allows no other step).
+      - name: Brand lock and guidelines pins match their releases
+        env:
+          LIVINGPROOF_NETWORK: '1'
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          uv run pytest -q -rs "tests/test_docs_brand_lock.py::test_committed_lock_matches_the_real_release" "tests/test_guidelines_pins.py::test_recorded_interface_matches_the_pinned_shared_workflow" "tests/test_release_gate_race.py::test_pinned_shared_workflow_releases_exactly_github_sha" | tee "$RUNNER_TEMP/guidelines-pins.txt"
+          ! grep -qi skipped "$RUNNER_TEMP/guidelines-pins.txt"
       - name: Ruff
         run: uv run ruff check . && uv run ruff format --check .
   report:
