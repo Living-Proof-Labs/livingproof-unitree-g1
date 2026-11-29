@@ -33,6 +33,8 @@ ALLOW = {
     Path("tests/test_route_drive.py"),
     # Checks the verification definitions below against what the archived project ran (#120).
     Path("tests/test_verification_definitions.py"),
+    # Reads the Reports Action's own smoke lock by its path to compare releases (#142).
+    Path("tests/test_verification_lock_pins.py"),
 }
 # CI-only verification definitions (#120). Each names a scenario, a world and a plan for the
 # Verification Reports Action. Nothing in the adapter, the package or a task reads them, which
