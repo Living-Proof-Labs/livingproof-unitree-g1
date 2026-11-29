@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tomllib
 import urllib.request
 from pathlib import Path
 
@@ -147,3 +148,57 @@ def test_reports_action_pins_that_disagree_fail(tmp_path):
         the_action_pin(tmp_path)
     (tmp_path / ACTION_FILES[1]).write_text(f"uses: {ACTION}/site@{'a' * 40} # v4.1.1\n")
     assert the_action_pin(tmp_path) == ("a" * 40, "v4.1.1")
+
+
+# A world-graded lock also pins the Scenario evaluator the verifier requests itself, or
+# scenario-media stops with "the verifier requests ...@vX, not the locked ...@vY" (see
+# test_verification_definitions.py). That pin is copied by hand from the verifier's uv.lock,
+# so read the verifier's uv.lock at the commit the pinned Action runs (VERIFIER_WORKFLOW_SHA)
+# and compare. Added in the #142 review.
+VERIFIER_REPO = "Living-Proof-Labs/capability-verifier"
+SCENARIO_EVALUATOR = "livingproof-evaluator-scenario"
+VERIFIER_SHA = re.compile(r"^export const VERIFIER_WORKFLOW_SHA = '([0-9a-f]{40})';$", re.M)
+LOCKED_GIT = re.compile(
+    r"^git\+https://github\.com/(?P<repo>[^/]+/[^/?#]+?)(?:\.git)?\?rev=(?P<tag>[^#]+)#(?P<commit>[0-9a-f]{40})$"
+)
+
+
+def requested_scenario_evaluator(uv_lock: str) -> dict:
+    """The Scenario evaluator release a verifier's uv.lock resolves, as a lock pin."""
+    packages = [p for p in tomllib.loads(uv_lock)["package"] if p["name"] == SCENARIO_EVALUATOR]
+    assert len(packages) == 1, packages
+    match = LOCKED_GIT.match("git+" + packages[0]["source"]["git"])
+    assert match, packages[0]["source"]
+    return {"repository": match["repo"], "tag": match["tag"], "commit": match["commit"]}
+
+
+@pytest.mark.skipif(not os.environ.get("LIVINGPROOF_NETWORK"), reason="set LIVINGPROOF_NETWORK=1")
+def test_world_graded_locks_pin_the_scenario_evaluator_the_pinned_verifier_requests():
+    sha, _tag = the_action_pin()
+    shas = VERIFIER_SHA.findall(_raw(sha, "src/definitions.mjs").decode("utf-8"))
+    assert len(shas) == 1, shas
+    url = f"https://raw.githubusercontent.com/{VERIFIER_REPO}/{shas[0]}/uv.lock"
+    with urllib.request.urlopen(url, timeout=60) as response:
+        requested = requested_scenario_evaluator(response.read().decode("utf-8"))
+    graded = {n: lock for n, lock in locks().items() if lock["procedure"] == "scenario"}
+    assert graded
+    for name, lock in graded.items():
+        assert lock["evaluators"] == {SCENARIO_EVALUATOR: requested}, name
+
+
+UV_LOCK = """
+[[package]]
+name = "livingproof-evaluator-scenario"
+version = "1.5.3"
+source = { git = "https://github.com/Living-Proof-Labs/livingproof-evaluator-scenario.git?rev=v1.5.3#ca9d337a771269d07feec94c99f199bef7fca808" }
+"""
+
+
+def test_the_requested_scenario_evaluator_is_read_from_the_verifiers_uv_lock():
+    assert requested_scenario_evaluator(UV_LOCK) == {
+        "repository": "Living-Proof-Labs/livingproof-evaluator-scenario",
+        "tag": "v1.5.3",
+        "commit": "ca9d337a771269d07feec94c99f199bef7fca808",
+    }
+    with pytest.raises(AssertionError):
+        requested_scenario_evaluator(UV_LOCK.replace('livingproof-evaluator-scenario"', 'x"', 1))
