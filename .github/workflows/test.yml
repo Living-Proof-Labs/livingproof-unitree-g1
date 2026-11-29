@@ -46,13 +46,14 @@ jobs:
       # Each lock under verifications/ must name the verifier and reporter the pinned Action
       # release pins, or the report's plan job stops with "workflow pin mismatch" (#142).
       # Renovate moves only the pins, so this reads the Action's own lock at the pinned commit
-      # (network on) and a skip fails the step.
+      # (network on) and a skip fails the step. It runs the whole file, so every network test
+      # there runs, including the corner locks' Scenario evaluator pin check (#144).
       - name: Locks name the pinned Action's releases
         env:
           LIVINGPROOF_NETWORK: '1'
         run: |
           set -euo pipefail
-          uv run pytest -q -rs "tests/test_verification_lock_pins.py::test_every_lock_names_the_pinned_actions_verifier_and_reporter" | tee "$RUNNER_TEMP/lock-pins.txt"
+          uv run pytest -q -rs tests/test_verification_lock_pins.py | tee "$RUNNER_TEMP/lock-pins.txt"
           ! grep -qi skipped "$RUNNER_TEMP/lock-pins.txt"
       - name: Ruff
         run: uv run ruff check . && uv run ruff format --check .

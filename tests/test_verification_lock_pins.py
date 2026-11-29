@@ -12,7 +12,8 @@ matrix has already passed. These tests catch the mismatch in the test job instea
 
 The remote half reads raw files at the pinned commit, so what it reads cannot change. It
 needs the network, so it runs only with LIVINGPROOF_NETWORK=1, like the pin comment check
-in test_verification_workflow.py, and CI fails the step if it is skipped.
+in test_verification_workflow.py. CI runs this whole file with the network on, so every
+network test here runs (#144), and fails the step if any is skipped.
 """
 
 from __future__ import annotations
