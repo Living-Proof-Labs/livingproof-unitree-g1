@@ -312,8 +312,9 @@ def test_lock_tool_refuses_a_ref_that_is_not_a_tag_here(tmp_path):
 # itself (second run: "the verifier requests ...@v1.5.3, not the locked ...@v1.6.0"). So the
 # pin is the verifier's own Scenario evaluator, not the evaluators.yml line. A walk-hallway
 # definition runs the evaluator from the evaluators.yml line and needs no lock entry.
-# Verifier v3.1.5 requests this release; a verifier bump must change both together.
-VERIFIER = "v3.1.5"
+# Verifier v4.2.1 (the one Reports Action v4.1.1 pins, #142) still requests v1.5.3 at
+# ca9d337 in its pyproject.toml and uv.lock; a verifier bump must change both together.
+VERIFIER = "v4.2.1"
 VERIFIER_SCENARIO_EVALUATOR = {
     "repository": "Living-Proof-Labs/livingproof-evaluator-scenario",
     "tag": "v1.5.3",
