@@ -17,8 +17,10 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -36,6 +38,34 @@ ROOT = _root()
 REPO = "Living-Proof-Labs/collaboration-guidelines"
 PATH = "brand/docs/brand.css"
 API = f"https://api.github.com/repos/{REPO}"
+TRIES = 3
+LONGEST_WAIT = 60  # seconds; a later reset fails at once rather than stall CI
+
+
+def github_get(url, token, *, urlopen=None, sleep=time.sleep, now=time.time):
+    """GET url, sending the token only to the GitHub API. A rate limit that resets within
+    LONGEST_WAIT is retried (TRIES in all); otherwise it fails saying when the quota resets."""
+    api = url.startswith("https://api.github.com/")
+    headers = {"Authorization": f"Bearer {token}"} if token and api else {}
+    for attempt in range(1, TRIES + 1):
+        try:
+            with (urlopen or urllib.request.urlopen)(
+                urllib.request.Request(url, headers=headers), timeout=30
+            ) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            limited = error.code in (403, 429) and error.headers.get("x-ratelimit-remaining") == "0"
+            if not limited:
+                raise
+            reset = int(error.headers.get("x-ratelimit-reset", "0"))
+            wait = max(reset - int(now()), 0) + 1
+            if attempt == TRIES or wait > LONGEST_WAIT:
+                at = datetime.fromtimestamp(reset, timezone.utc).strftime("%H:%M UTC")
+                hint = "" if token else " (anonymous; set GITHUB_TOKEN)"
+                raise AssertionError(
+                    f"GitHub API rate-limited, resets at {at}{hint}: {url}"
+                ) from error
+            sleep(wait)
 
 
 def lock():
@@ -139,15 +169,7 @@ def test_a_short_tag_is_refused_before_any_request():
 @pytest.mark.skipif(not os.environ.get("LIVINGPROOF_NETWORK"), reason="set LIVINGPROOF_NETWORK=1")
 def test_committed_lock_matches_the_real_release():
     token = os.environ.get("GITHUB_TOKEN")
-
-    def get(url):
-        request = urllib.request.Request(
-            url, headers={"Authorization": f"Bearer {token}"} if token else {}
-        )
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return response.read()
-
-    assert problems(lock(), get) == []
+    assert problems(lock(), lambda url: github_get(url, token)) == []
 
 
 class FakeUrlopen:
