@@ -12,7 +12,8 @@ matrix has already passed. These tests catch the mismatch in the test job instea
 
 The remote half reads raw files at the pinned commit, so what it reads cannot change. It
 needs the network, so it runs only with LIVINGPROOF_NETWORK=1, like the pin comment check
-in test_verification_workflow.py, and CI fails the step if it is skipped.
+in test_verification_workflow.py. CI runs this whole file with the network on, so every
+network test here runs (#144), and fails the step if any is skipped.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import tomllib
 import urllib.request
 from pathlib import Path
@@ -95,10 +97,37 @@ def test_ci_runs_the_lock_check_with_the_network_and_a_skip_fails_it():
     assert "continue-on-error" not in step
     run = step["run"]
     assert "set -euo pipefail" in run
-    node = "tests/test_verification_lock_pins.py::"
-    assert f"{node}test_every_lock_names_the_pinned_actions_verifier_and_reporter" in run
     assert "! grep -qi skipped" in run
     assert "test" in doc["jobs"]["verification-gate"]["needs"]
+
+
+def _lock_pins_pytest_args() -> list[str]:
+    doc = yaml.load((ROOT / ".github/workflows/test.yml").read_text(), Loader=yaml.BaseLoader)
+    steps = doc["jobs"]["test"]["steps"]
+    step = next(s for s in steps if s.get("name") == "Locks name the pinned Action's releases")
+    (line,) = [line for line in step["run"].splitlines() if "uv run pytest" in line]
+    return shlex.split(line.split("|", 1)[0])[3:]
+
+
+def test_ci_runs_every_network_test_in_this_file_not_one_named_test():
+    """#144: the step ran one named test, so the corner-lock network test always skipped."""
+    args = _lock_pins_pytest_args()
+    targets = [arg for arg in args if not arg.startswith("-")]
+    assert targets == ["tests/test_verification_lock_pins.py"], args
+    assert not any(arg.startswith(("-k", "-m", "--deselect")) for arg in args), args
+    network = [
+        name
+        for name, value in globals().items()
+        if name.startswith("test_")
+        and any(
+            mark.name == "skipif" and "LIVINGPROOF_NETWORK" in str(mark.kwargs.get("reason"))
+            for mark in getattr(value, "pytestmark", [])
+        )
+    ]
+    assert set(network) >= {
+        "test_every_lock_names_the_pinned_actions_verifier_and_reporter",
+        "test_world_graded_locks_pin_the_scenario_evaluator_the_pinned_verifier_requests",
+    }
 
 
 # The comparison itself, offline: the #142 case (Action v4.1.1, locks still on v3.1.5) and
