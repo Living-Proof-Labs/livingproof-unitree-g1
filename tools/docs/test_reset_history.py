@@ -120,9 +120,7 @@ class ScopedDeploymentReadTests(unittest.TestCase):
 
         rows = records(self.resource, "test-token", read)
         self.assertEqual(rows[-1], {"id": 100})
-        self.assertEqual(
-            calls, [f"{API_ROOT}{self.resource}&page={page}" for page in (1, 2)]
-        )
+        self.assertEqual(calls, [f"{API_ROOT}{self.resource}&page={page}" for page in (1, 2)])
 
     def test_permission_and_rate_limit_errors_have_no_fallback(self):
         for code in (403, 404, 429):
@@ -155,7 +153,6 @@ class ScopedDeploymentReadTests(unittest.TestCase):
         self.assertIsNone(
             NoRedirect().redirect_request(None, None, 302, None, {}, "https://example.com/")
         )
-
 
     def test_94_deployments_fit_one_authenticated_request_budget(self):
         calls = []

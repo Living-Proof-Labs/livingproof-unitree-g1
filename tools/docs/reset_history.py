@@ -103,8 +103,14 @@ def latest_success(list_records):
             raise ValueError("Unexpected Pages deployment environment")
         for status in list_records(f"deployments/{deployment_id}/statuses?per_page=100"):
             if status["state"] not in {
-                "error", "failure", "inactive", "in_progress",
-                "pending", "queued", "success", "waiting"
+                "error",
+                "failure",
+                "inactive",
+                "in_progress",
+                "pending",
+                "queued",
+                "success",
+                "waiting",
             }:
                 raise ValueError("Unknown Pages deployment status")
             if status["state"] == "success":

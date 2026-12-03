@@ -131,7 +131,8 @@ class PagesDeliveryTests(unittest.TestCase):
                 },
             )
             self.assertEqual(
-                site["with"]["reset-history"], "${{ steps.reset-history.outputs.allowed || 'false' }}"
+                site["with"]["reset-history"],
+                "${{ steps.reset-history.outputs.allowed || 'false' }}",
             )
             trigger = DOC["on"]
             self.assertNotIn("reset_history_from", trigger["workflow_call"]["inputs"])
