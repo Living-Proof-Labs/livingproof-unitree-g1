@@ -45,7 +45,9 @@ export LIVINGPROOF_UNITREE_G1_ROOT="$HOME/.cache/livingproof/g1-first-run"
 
 Omit `--fetch` to copy the bundled data without network access. Before running a
 controller, fetch the declared files with `livingproof_sim_mujoco.pins.fetch` if they have
-not been fetched already. The adapter remains `lpl_g1.adapter:ROBOT`.
+not been fetched already. Installed tools that download pins or write reference
+evidence require the prepared external root even when you specify another output.
+The adapter remains `lpl_g1.adapter:ROBOT`.
 Run source checkouts as before:
 
 Needs [uv](https://docs.astral.sh/uv/), [Task](https://taskfile.dev) and OSMesa (`libosmesa6`).

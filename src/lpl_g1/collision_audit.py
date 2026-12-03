@@ -15,7 +15,8 @@ import mujoco
 
 from livingproof_sim_mujoco.observations import collision_geoms
 from livingproof_sim_mujoco.pins import fetch, load_pins
-from lpl_g1 import ROOT
+from lpl_g1 import _BUNDLED_ROOT
+from lpl_g1.runtime import _writable_destination, require_writable_runtime
 from lpl_g1.scene import build
 
 
@@ -61,8 +62,15 @@ def census(model: mujoco.MjModel) -> dict:
 
 
 def audit() -> dict:
-    fetch(ROOT)  # Verify the bytes actually compiled, including cached assets.
-    pins = load_pins(ROOT)["groups"]
+    root = require_writable_runtime()
+    pins = load_pins(root)["groups"]
+    if _BUNDLED_ROOT.is_dir():
+        # The enclosing runtime is protected above. Also forbid installed-area
+        # aliases anywhere in the already-existing, caller-writable pin cache.
+        for group in pins.values():
+            for name in group["files"]:
+                _writable_destination(root / group["dest"] / name, file=True)
+    fetch(root)  # Verify the bytes actually compiled, including cached assets.
     return {
         "configurations": ["stock", "playground"],
         "shared_model": True,
