@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Boundaries for the split immutable release and attempt-bound PyPI delivery."""
 
+from hashlib import sha256
+import os
 from pathlib import Path
+import subprocess
+
+import pytest
 
 import yaml
 
@@ -87,3 +92,34 @@ def test_relay_and_receiver_share_the_exact_released_authentication_contract():
     assert publish["steps"][0]["with"]["artifact-ids"] == "${{ needs.prepare.outputs.artifact-id }}"
     assert publish["steps"][1]["with"]["checksums"] == "${{ needs.prepare.outputs.checksums }}"
     assert publish["steps"][2]["with"] == {"packages-dir": "pypi-dist/"}
+
+
+@pytest.mark.parametrize("extra", [None, "unexpected.whl", ".unreviewed", "unexpected-dir/"])
+def test_assembly_requires_exact_complete_asset_set(tmp_path, extra):
+    check = load("release.yml")["jobs"]["assemble"]["steps"][1]["run"]
+    names = [
+        "livingproof_unitree_g1-2.4.18-py3-none-any.whl",
+        "livingproof_unitree_g1-2.4.18.tar.gz",
+    ]
+    for name in names:
+        (tmp_path / name).write_bytes(f"benign fixture: {name}\n".encode())
+    manifest = "".join(
+        f"{sha256((tmp_path / name).read_bytes()).hexdigest()}  {name}\n" for name in names
+    )
+    (tmp_path / "SHA256SUMS").write_text(manifest)
+    if extra and extra.endswith("/"):
+        (tmp_path / extra).mkdir()
+    elif extra:
+        (tmp_path / extra).write_bytes(b"unverified bytes")
+    result = subprocess.run(
+        ["bash", "-c", check],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "CHECKSUM_DIGEST": sha256(manifest.encode()).hexdigest(),
+            "RELEASE_VERSION": "2.4.18",
+        },
+        capture_output=True,
+        check=False,
+    )
+    assert (result.returncode == 0) == (extra is None), result

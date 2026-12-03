@@ -271,14 +271,15 @@ def _assert_release_job_boundaries(doc):
     assert download["uses"].startswith("actions/download-artifact@")
     assert download["with"]["artifact-ids"] == "${{ needs.package-release.outputs.artifact-id }}"
     assert check["env"] == {
-        "CHECKSUM_DIGEST": "${{ needs.package-release.outputs.checksum-digest }}"
+        "CHECKSUM_DIGEST": "${{ needs.package-release.outputs.checksum-digest }}",
+        "RELEASE_VERSION": "${{ needs.release.outputs.version }}",
     }
-    assert check["run"].splitlines()[-1] == "sha256sum --check --strict SHA256SUMS"
+    assert check["run"].splitlines()[-1] == 'diff -u SHA256SUMS <(sha256sum -- "$wheel" "$sdist")'
     assert attach["uses"].startswith(f"{GUIDELINES}/.github/actions/publish-draft-release@")
     assert attach["with"]["asset-policy"] == "strict"
     assert attach["with"]["assets"].splitlines() == [
-        "dist/livingproof_unitree_g1-*.whl",
-        "dist/livingproof_unitree_g1-*.tar.gz",
+        "dist/livingproof_unitree_g1-${{ needs.release.outputs.version }}-py3-none-any.whl",
+        "dist/livingproof_unitree_g1-${{ needs.release.outputs.version }}.tar.gz",
         "dist/SHA256SUMS",
     ]
     delivery = jobs["deploy-manual"]

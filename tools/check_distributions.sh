@@ -31,7 +31,11 @@ fi
 
 wheels=("$dist"/livingproof_unitree_g1-*-py3-none-any.whl)
 sdists=("$dist"/livingproof_unitree_g1-*.tar.gz)
-[[ ${#wheels[@]} == 1 && ${#sdists[@]} == 1 ]]
+shopt -s dotglob
+entries=("$dist"/*)
+shopt -u dotglob
+[[ ${#entries[@]} == 2 && ${#wheels[@]} == 1 && ${#sdists[@]} == 1 ]]
+[[ -f "${wheels[0]}" && ! -L "${wheels[0]}" && -f "${sdists[0]}" && ! -L "${sdists[0]}" ]]
 version=${wheels[0]##*/livingproof_unitree_g1-}
 version=${version%-py3-none-any.whl}
 [[ "$version" =~ ^[0-9]+(\.[0-9]+){2}(\.dev[0-9]+)?$ ]]
