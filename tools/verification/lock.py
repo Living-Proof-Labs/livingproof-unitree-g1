@@ -72,9 +72,9 @@ def runner(root: Path = ROOT) -> dict:
 
     # The installed simulator understands its own build record; don't infer a commit
     # from the robot checkout, a tag string or a synthetic PEP 610 Git URL.
-    from livingproof_sim_mujoco.evidence import adapter_commit
+    from livingproof_sim_mujoco import evidence
 
-    commit = adapter_commit()
+    commit = evidence.adapter_commit()
     if re.fullmatch(r"[0-9a-f]{40}", commit) is None:
         raise SystemExit(f"Installed {RUNNER} {version} must record a full source commit")
     return {"repository": RUNNER_REPOSITORY, "tag": f"v{version}", "commit": commit}
