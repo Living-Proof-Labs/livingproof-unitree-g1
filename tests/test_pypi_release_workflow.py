@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Boundaries for the split immutable release and explicitly disabled PyPI draft."""
+"""Boundaries for the split immutable release and attempt-bound PyPI delivery."""
 
 from pathlib import Path
 
@@ -34,7 +34,7 @@ def test_release_and_pages_do_not_depend_on_pypi():
     assert "conclusion == 'failure'" in relay["jobs"]["dispatch"]["if"]
 
 
-def test_the_missing_released_proof_keeps_dispatch_and_publishing_inert():
+def test_relay_and_receiver_share_the_exact_released_authentication_contract():
     relay = load("dispatch-pypi.yml")["jobs"]["dispatch"]
     receiver = load("publish-pypi.yml")
     required = receiver["on"]["workflow_dispatch"]["inputs"]
@@ -45,18 +45,37 @@ def test_the_missing_released_proof_keeps_dispatch_and_publishing_inert():
     prepare = receiver["jobs"]["prepare"]
     publish = receiver["jobs"]["publish"]
 
-    for job, step_id in [(relay, "discover"), (prepare, "stage")]:
-        hold = job["steps"][1]
-        assert hold["id"] == step_id
-        assert hold["run"].splitlines()[-1] == "exit 1"
-        assert not ({"uses", "continue-on-error", "if"} & hold.keys())
+    shared = (
+        "Living-Proof-Labs/collaboration-guidelines/.github/actions/split-pypi-proof@"
+        "66bdb686e0103c3357a579f2e002b17853cf8a87"
+    )
+    for job in [relay, prepare]:
         assert "id-token" not in job["permissions"]
         assert "github.ref_protected" in job["if"]
-
+        assert job["steps"][1]["uses"] == shared
+        assert "continue-on-error" not in job["steps"][1]
+    assert relay["steps"][1]["id"] == "discover"
+    assert relay["steps"][1]["with"] == {
+        "mode": "discover",
+        "distribution": "livingproof-unitree-g1",
+    }
     assert relay["steps"][-1]["if"] == "steps.discover.outputs.tag != ''"
     assert relay["steps"][-1]["with"]["source-event"] == "split-release"
+    assert prepare["steps"][1]["id"] == "stage"
+    assert prepare["steps"][1]["with"] == {
+        "mode": "stage",
+        "distribution": "livingproof-unitree-g1",
+        "tag": "${{ inputs.release_tag }}",
+        "source-sha": "${{ inputs.source_sha }}",
+        "relay-run-id": "${{ inputs.release_run_id }}",
+    }
+    receipt = prepare["steps"][2]
+    assert receipt["id"] == "receipt"
+    assert receipt["working-directory"] == "pypi-dist"
+    assert receipt["env"]["RELEASE_TAG"] == "${{ steps.stage.outputs.tag }}"
+    assert 'sha256sum -- "$wheel" "$sdist"' in receipt["run"]
     assert 'check_distributions.sh" verify' in prepare["steps"][-2]["run"]
-    assert prepare["outputs"]["checksums"] == "${{ steps.stage.outputs.checksums }}"
+    assert prepare["outputs"]["checksums"] == "${{ steps.receipt.outputs.checksums }}"
     assert publish["needs"] == "prepare"
     assert publish["permissions"] == {"id-token": "write"}
     assert publish["environment"]["name"] == "pypi"

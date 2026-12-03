@@ -31,14 +31,13 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
-      # Replace this hard stop only with a released split-pypi-proof action:
-      # mode: discover; distribution: livingproof-unitree-g1.
-      - name: Hold until the shared split PyPI proof is released
+      - name: Discover the exact immutable release
         id: discover
-        run: |
-          echo '::error::Unitree G1 PyPI dispatch is disabled until the shared proof is released and reviewed.'
-          exit 1
-      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/dispatch-pypi@8fcc5d80015e27a71d4ee29740a8efc5fcddb09b # v9.17.0
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/split-pypi-proof@66bdb686e0103c3357a579f2e002b17853cf8a87 # v9.18.0
+        with:
+          mode: discover
+          distribution: livingproof-unitree-g1
+      - uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/dispatch-pypi@66bdb686e0103c3357a579f2e002b17853cf8a87 # v9.18.0
         if: steps.discover.outputs.tag != ''
         with:
           tag: ${{ steps.discover.outputs.tag }}
