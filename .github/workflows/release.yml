@@ -28,6 +28,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      deployments: read
       pages: write
       id-token: write
     uses: ./.github/workflows/manual.yml

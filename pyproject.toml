@@ -10,7 +10,9 @@ dependencies = [
     "numpy==2.5.4; python_version >= '3.12'",
     "pyyaml==6.0.3",
     "imageio[ffmpeg]==2.38.2",
-    "livingproof-sim-mujoco[torch,media]>=3.9.21",
+    "livingproof-sim-mujoco[torch,media]>=3.10.2",
+    # A registry wheel cannot carry uv sources; keep the existing CPU index active.
+    "torch",
     "jsonschema==4.26.0",
     "referencing==0.37.0",
 ]

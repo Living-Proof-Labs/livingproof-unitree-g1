@@ -152,8 +152,7 @@ def run_original_policy_trial(direction, output):
     parameters = document(direction + ".json")
     manifest = json.loads((ROOT / "manifest.json").read_text())
     configuration = next(c for c in manifest["configurations"] if c["name"] == CONFIGURATION)
-    distribution = importlib.metadata.distribution("livingproof-sim-mujoco")
-    runner_commit = json.loads(distribution.read_text("direct_url.json"))["vcs_info"]["commit_id"]
+    runner_version = importlib.metadata.version("livingproof-sim-mujoco")
     sources = document("sources.json")
     lock = {
         "plan": {"trials": 1},
@@ -165,7 +164,7 @@ def run_original_policy_trial(direction, output):
         },
         "configurations": [{k: configuration[k] for k in ("name", "path", "version", "sha256")}],
         "releases": {
-            "runner": {"tag": "v" + distribution.version, "commit": runner_commit},
+            "runner": {"tag": f"v{runner_version}", "commit": evidence.adapter_commit()},
             "specs": {k: sources[direction + ".json"][k] for k in ("tag", "commit")},
         },
         "sources": {

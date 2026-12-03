@@ -265,7 +265,15 @@ def _freshness_guard(document):
     (guard,) = guards
     assert guard is steps[-2], "freshness must be the last check before deployment"
     assert steps[-1]["uses"].startswith("actions/deploy-pages@")
-    assert job["concurrency"] == {"group": "g1-pages", "cancel-in-progress": False}
+    assert document["concurrency"] == {
+        "group": (
+            "${{ github.event_name == 'pull_request' && "
+            "format('g1-pages-preview-{0}', github.run_id) || 'g1-pages' }}"
+        ),
+        "cancel-in-progress": False,
+    }
+    assert all("concurrency" not in item for item in document["jobs"].values())
+    assert job["needs"] == "build", "build and deploy must share the same workflow lock"
     return guard
 
 
@@ -398,15 +406,23 @@ def test_deploy_guard_still_aborts_when_main_moved_or_the_read_fails(
     assert "workflow-token" not in result.stderr
 
 
-@pytest.mark.parametrize("mutation", ["move-guard", "wrong-lock", "cancel-lock"])
-def test_freshness_guard_position_and_legacy_lock_cannot_regress(mutation):
+@pytest.mark.parametrize(
+    "mutation", ["move-guard", "wrong-lock", "cancel-lock", "preview-shares-lock", "nested-lock"]
+)
+def test_freshness_guard_position_and_sole_publication_lock_cannot_regress(mutation):
     document = yaml.safe_load((WORKFLOWS / "manual.yml").read_text(encoding="utf-8"))
     job = document["jobs"]["deploy"]
     if mutation == "move-guard":
         job["steps"].insert(0, job["steps"].pop(-2))
     elif mutation == "wrong-lock":
-        job["concurrency"]["group"] = "another-pages-lock"
+        document["concurrency"]["group"] = document["concurrency"]["group"].replace(
+            "'g1-pages'", "'another-pages-lock'"
+        )
+    elif mutation == "cancel-lock":
+        document["concurrency"]["cancel-in-progress"] = True
+    elif mutation == "preview-shares-lock":
+        document["concurrency"]["group"] = "g1-pages"
     else:
-        job["concurrency"]["cancel-in-progress"] = True
+        job["concurrency"] = {"group": "g1-pages", "cancel-in-progress": False}
     with pytest.raises(AssertionError):
         _freshness_guard(document)

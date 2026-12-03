@@ -17,6 +17,16 @@ on:
         required: false
         type: string
         default: ''
+      reset_history_from:
+        description: Live successful Pages RUN_ID/JOB_ID whose report history may be replaced once
+        required: false
+        type: string
+        default: ''
+# The reusable and manual release deliveries are the only production Pages writers.
+# Keep the same lock from the explicit baseline check through deploy; never nest it.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('g1-pages-preview-{0}', github.run_id) || 'g1-pages' }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -26,6 +36,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      deployments: read
     outputs:
       run_attempt: ${{ steps.identity.outputs.run_attempt }}
       pages-id: ${{ steps.pages-artifact.outputs.artifact-id }}
@@ -47,6 +58,15 @@ jobs:
           RELEASE_METADATA: ${{ runner.temp }}/unitree-release.json
           GH_TOKEN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.release_tag != '' && github.token || '' }}
         run: python tools/docs/release_identity.py identity Living-Proof-Labs/livingproof-unitree-g1
+      - name: Authorize a one-time report history replacement
+        id: reset-history
+        if: github.event_name == 'workflow_dispatch' && inputs.reset_history_from != ''
+        timeout-minutes: 5
+        env:
+          PAGES_READ_TOKEN: ${{ github.token }}
+          PROTECTED_REF: ${{ github.ref_protected }}
+          RESET_HISTORY_FROM: ${{ inputs.reset_history_from }}
+        run: python tools/docs/reset_history.py
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12.16'
@@ -94,6 +114,7 @@ jobs:
           output-dir: artifacts/reports-site/reports
           evaluators: evaluators.yml
           site-url: https://docs.livingprooflabs.com/livingproof-unitree-g1/
+          reset-history: ${{ steps.reset-history.outputs.allowed || 'false' }}
           upload-artifact: 'false'
       - name: Build and check manual
         run: |
@@ -139,9 +160,6 @@ jobs:
       contents: read
       pages: write
       id-token: write
-    concurrency:
-      group: g1-pages
-      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

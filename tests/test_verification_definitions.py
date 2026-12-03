@@ -161,16 +161,7 @@ def test_lock_names_the_adapter_and_configurations_the_definition_selects(id_):
 
 
 def test_lock_runner_is_the_simulator_pyproject_and_uv_lock_install(id_):
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    tag = project["tool"]["uv"]["sources"]["livingproof-sim-mujoco"]["tag"]
-    uv_lock = tomllib.loads((ROOT / "uv.lock").read_text())
-    package = next(p for p in uv_lock["package"] if p["name"] == "livingproof-sim-mujoco")
-    commit = package["source"]["git"].rsplit("#", 1)[1]
-    assert _lock(id_)["releases"]["runner"] == {
-        "repository": "Living-Proof-Labs/livingproof-sim-mujoco",
-        "tag": tag,
-        "commit": commit,
-    }
+    assert _lock(id_)["releases"]["runner"] == _load_lock_tool().runner(ROOT)
 
 
 def test_lock_holds_none_of_the_fields_the_action_refuses(id_):

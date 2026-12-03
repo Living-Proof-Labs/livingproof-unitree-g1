@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 """Keep each verification lock in step with this repository.
 
-    python3 tools/verification/lock.py            # rewrite the fields this repository owns
-    python3 tools/verification/lock.py --check    # report drift, change nothing
+    uv run --locked python tools/verification/lock.py            # rewrite the fields this repository owns
+    uv run --locked python tools/verification/lock.py --check    # report drift, change nothing
 
 A definition ``verifications/<id>.toml`` selects a scenario, a world, a plan and the
 specs release. Its ``<id>.lock.json`` records what that selection resolves to. The
 Verification Reports Action checks the releases it names (verifier, runner, specs, world
 and reporter) against GitHub on every run. This tool owns the fields that come from this
-repository and nothing else, so it needs no network:
+repository and nothing else; after a locked install it needs no network:
 
 - ``definition.sha256``: the bytes of the ``.toml``.
 - ``robot``: this repository, the declared ``ref`` and the commit it peels to, the adapter in
   ``pyproject.toml`` and the configuration names.
 - ``configurations``: name, version, path and sha256 of each profile in ``robot.json``.
-- ``releases.runner``: the livingproof-sim-mujoco tag in ``pyproject.toml`` and the commit
-  ``uv.lock`` resolved it to. ``repin --check`` in the verifier refuses any other tag.
+- ``releases.runner``: the stable livingproof-sim-mujoco version locked from PyPI,
+  and the commit recorded in that installed release's build provenance.
+  ``repin --check`` in the verifier refuses any other tag.
 
 The robot under test is not the declared ``ref``. It is the commit the workflow runs on.
 A release that adds a commit after the declared ref does not need a new lock, but a change
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from importlib import metadata
 import json
 import re
 import subprocess
@@ -39,10 +41,8 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCK_FORMAT = "livingproof-verification-lock/0.2.0"
 DEFINITION_FORMAT = "livingproof-verification-definition/0.1.0"
 RUNNER = "livingproof-sim-mujoco"
-UV_SOURCE = re.compile(
-    r"https://github\.com/(?P<repository>[A-Za-z0-9-]+/[A-Za-z0-9._-]+?)(?:\.git)?"
-    r"\?tag=(?P<tag>v\d+\.\d+\.\d+)#(?P<commit>[0-9a-f]{40})$"
-)
+RUNNER_REPOSITORY = "Living-Proof-Labs/livingproof-sim-mujoco"
+PYPI = "https://pypi.org/simple"
 
 
 def sha256(path: Path) -> str:
@@ -58,21 +58,26 @@ def definitions(root: Path = ROOT) -> list[Path]:
 
 
 def runner(root: Path = ROOT) -> dict:
-    """The simulator release pyproject.toml names and the commit uv.lock resolved."""
-    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    source = project["tool"]["uv"]["sources"][RUNNER]
+    """The locked registry version and the actual installed simulator source commit."""
     lock = tomllib.loads((root / "uv.lock").read_text(encoding="utf-8"))
-    package = next(p for p in lock["package"] if p["name"] == RUNNER)
-    found = UV_SOURCE.match(package["source"]["git"])
-    if not found:
-        raise SystemExit(f"uv.lock names {RUNNER} from {package['source']['git']}, not a tag")
-    if found["tag"] != source["tag"]:
-        raise SystemExit(f"pyproject.toml pins {source['tag']} but uv.lock holds {found['tag']}")
-    return {
-        "repository": found["repository"],
-        "tag": found["tag"],
-        "commit": found["commit"],
-    }
+    packages = [p for p in lock["package"] if p["name"] == RUNNER]
+    if len(packages) != 1 or packages[0]["source"] != {"registry": PYPI}:
+        raise SystemExit(f"uv.lock must select exactly one {RUNNER} release from {PYPI}")
+    version = packages[0]["version"]
+    if re.fullmatch(r"3\.\d+\.\d+", version) is None:
+        raise SystemExit(f"uv.lock must select a stable {RUNNER} v3 release, not {version}")
+    dist = metadata.distribution(RUNNER)
+    if dist.version != version or dist.read_text("direct_url.json") is not None:
+        raise SystemExit(f"Install the locked {RUNNER} {version} from PyPI with uv sync --locked")
+
+    # The installed simulator understands its own build record; don't infer a commit
+    # from the robot checkout, a tag string or a synthetic PEP 610 Git URL.
+    from livingproof_sim_mujoco.evidence import adapter_commit
+
+    commit = adapter_commit()
+    if re.fullmatch(r"[0-9a-f]{40}", commit) is None:
+        raise SystemExit(f"Installed {RUNNER} {version} must record a full source commit")
+    return {"repository": RUNNER_REPOSITORY, "tag": f"v{version}", "commit": commit}
 
 
 def configurations(root: Path = ROOT) -> list[dict]:
