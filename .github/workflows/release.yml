@@ -12,6 +12,8 @@ permissions:
   contents: read
 jobs:
   release:
+    with:
+      draft-release: true
     # Preserve the exact successful Test-to-Release handoff. The versioned
     # package build and immutable attachment are downstream of this draft.
     if: >-
@@ -27,8 +29,19 @@ jobs:
     permissions:
       contents: write
     uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.17.0
+  deploy-manual:
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/manual.yml
     with:
-      draft-release: true
+      release_tag: ${{ needs.release.outputs.git-tag }}
+      release_version: ${{ needs.release.outputs.version }}
+    needs: [release, assemble]
+    if: needs.release.outputs.draft-created == 'true' && needs.assemble.result == 'success'
   package-release:
     needs: release
     if: >-
@@ -133,16 +146,3 @@ jobs:
             dist/livingproof_unitree_g1-${{ needs.release.outputs.version }}-py3-none-any.whl
             dist/livingproof_unitree_g1-${{ needs.release.outputs.version }}.tar.gz
             dist/SHA256SUMS
-  deploy-manual:
-    needs: [release, assemble]
-    if: needs.release.outputs.draft-created == 'true' && needs.assemble.result == 'success'
-    permissions:
-      contents: read
-      actions: read
-      deployments: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/manual.yml
-    with:
-      release_tag: ${{ needs.release.outputs.git-tag }}
-      release_version: ${{ needs.release.outputs.version }}
