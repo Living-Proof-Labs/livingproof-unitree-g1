@@ -32,6 +32,21 @@ Both configurations use the same in-step PD. Every 0.002 s physics step runs `mj
 
 ## Tasks
 
+For a wheel or source-archive installation, prepare a **new**, writable directory for
+the bundled profiles and the checksum-verified upstream files. This does not
+write into the installed package. Use a fresh directory when changing releases.
+
+```bash
+unset LIVINGPROOF_UNITREE_G1_ROOT
+python -m lpl_g1.runtime "$HOME/.cache/livingproof/g1-first-run" --fetch
+export LIVINGPROOF_UNITREE_G1_ROOT="$HOME/.cache/livingproof/g1-first-run"
+```
+
+Omit `--fetch` to copy the bundled data without network access. Before running a
+controller, fetch the declared files with `livingproof_sim_mujoco.pins.fetch` if they have
+not been fetched already. The adapter remains `lpl_g1.adapter:ROBOT`.
+Run source checkouts as before:
+
 Needs [uv](https://docs.astral.sh/uv/), [Task](https://taskfile.dev) and OSMesa (`libosmesa6`).
 
 ```sh

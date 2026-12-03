@@ -2,6 +2,7 @@
 name = "livingproof-unitree-g1"
 dynamic = ["version"]
 description = "Unitree G1 robot package: pinned model, published controllers and the MuJoCo adapter"
+readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 dependencies = [
@@ -32,8 +33,22 @@ source = "vcs"
 fallback_version = "0.0.0"
 local_scheme = "no-local-version"
 
+[tool.hatch.build.targets.sdist]
+# Package source and first-party runtime inputs, never test recordings, meshes or policies.
+only-include = [
+    "src/lpl_g1", "pyproject.toml", "README.md", "LICENSE", ".git_archival.txt", ".gitattributes",
+    "robot.json", "manifest.json", "runner.json", "pins.json", "configurations",
+]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/lpl_g1"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"robot.json" = "lpl_g1/_runtime_data/robot.json"
+"manifest.json" = "lpl_g1/_runtime_data/manifest.json"
+"runner.json" = "lpl_g1/_runtime_data/runner.json"
+"pins.json" = "lpl_g1/_runtime_data/pins.json"
+"configurations" = "lpl_g1/_runtime_data/configurations"
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
