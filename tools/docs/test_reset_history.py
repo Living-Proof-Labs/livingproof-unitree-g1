@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
+import io
+import json
 import unittest
+import urllib.error
 
-from reset_history import REPOSITORY, authorize
+from reset_history import API_ROOT, REPOSITORY, NoRedirect, authorize, records
 
 
 class ResetHistoryTests(unittest.TestCase):
@@ -72,3 +75,64 @@ class ResetHistoryTests(unittest.TestCase):
             with self.subTest(key=key, value=value):
                 with self.assertRaisesRegex(ValueError, "explicit protected main release replay"):
                     authorize({**self.env, key: value}, self.responses.__getitem__)
+
+
+class PublicDeploymentReadTests(unittest.TestCase):
+    resource = "deployments?environment=github-pages&per_page=100"
+
+    @staticmethod
+    def response(value, **headers):
+        body = json.dumps(value).encode()
+        reply = io.BytesIO(body)
+        reply.status = 200
+        reply.headers = {"Content-Length": str(len(body)), **headers}
+        return reply
+
+    def test_reads_public_official_pages_without_credentials(self):
+        calls = []
+
+        def read(request, timeout):
+            self.assertIsNone(request.get_header("Authorization"))
+            self.assertEqual(request.get_method(), "GET")
+            calls.append(request.full_url)
+            if len(calls) == 1:
+                return self.response([{"id": n} for n in range(100)])
+            return self.response([{"id": 100}])
+
+        rows = records(self.resource, read)
+        self.assertEqual(rows[-1], {"id": 100})
+        self.assertEqual(
+            calls, [f"{API_ROOT}{self.resource}&page={page}" for page in (1, 2)]
+        )
+
+    def test_public_permission_and_rate_limit_errors_have_no_fallback(self):
+        for code in (403, 404, 429):
+            with self.subTest(code=code):
+                calls = []
+
+                def refused(request, timeout):
+                    calls.append(request.full_url)
+                    raise urllib.error.HTTPError(request.full_url, code, "Denied", {}, None)
+
+                with self.assertRaises(urllib.error.HTTPError):
+                    records(self.resource, refused)
+                self.assertEqual(len(calls), 1)
+
+    def test_incomplete_or_malformed_pages_refuse(self):
+        cases = (
+            (self.response([{}], **{"Content-Length": "100"}), "Incomplete"),
+            (
+                self.response([{}], Link='<https://example.com/page/2>; rel="next"'),
+                "Incomplete public",
+            ),
+            (self.response({"not": "a list"}), "Invalid public"),
+        )
+        for reply, error in cases:
+            with self.subTest(error=error):
+                with self.assertRaisesRegex(ValueError, error):
+                    records(self.resource, lambda request, timeout: reply)
+
+    def test_redirects_are_not_followed(self):
+        self.assertIsNone(
+            NoRedirect().redirect_request(None, None, 302, None, {}, "https://example.com/")
+        )
