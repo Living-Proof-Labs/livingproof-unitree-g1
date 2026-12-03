@@ -61,7 +61,6 @@ jobs:
         id: reset-history
         if: github.event_name == 'workflow_dispatch' && inputs.reset_history_from != ''
         env:
-          GH_TOKEN: ${{ github.token }}
           PROTECTED_REF: ${{ github.ref_protected }}
           RESET_HISTORY_FROM: ${{ inputs.reset_history_from }}
         run: python tools/docs/reset_history.py
