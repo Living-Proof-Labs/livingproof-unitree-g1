@@ -71,6 +71,8 @@ jobs:
           ! grep -qi skipped "$RUNNER_TEMP/guidelines-pins.txt"
       - name: Ruff
         run: uv run ruff check . && uv run ruff format --check .
+      - name: Build and exercise both candidate G1 archives
+        run: bash tools/check_distributions.sh build "$RUNNER_TEMP/g1-candidate"
   report:
     name: Verification report
     # The Verification Reports Action runs every definition under verifications/ against this
