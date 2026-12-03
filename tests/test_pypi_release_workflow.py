@@ -74,7 +74,9 @@ def test_relay_and_receiver_share_the_exact_released_authentication_contract():
     assert receipt["working-directory"] == "pypi-dist"
     assert receipt["env"]["RELEASE_TAG"] == "${{ steps.stage.outputs.tag }}"
     assert 'sha256sum -- "$wheel" "$sdist"' in receipt["run"]
-    assert 'check_distributions.sh" verify' in prepare["steps"][-2]["run"]
+    assert 'check_distributions.sh" verify' in prepare["steps"][-3]["run"]
+    assert prepare["steps"][-2]["uses"] == publish["steps"][1]["uses"]
+    assert prepare["steps"][-2]["with"]["checksums"] == "${{ steps.receipt.outputs.checksums }}"
     assert prepare["outputs"]["checksums"] == "${{ steps.receipt.outputs.checksums }}"
     assert publish["needs"] == "prepare"
     assert publish["permissions"] == {"id-token": "write"}
