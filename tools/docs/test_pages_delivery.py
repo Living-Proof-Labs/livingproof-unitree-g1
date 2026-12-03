@@ -160,9 +160,14 @@ class PagesDeliveryTests(unittest.TestCase):
                 "Deploy verified manual",
             ],
         )
-        self.assertIn(
-            "needs.release.outputs.published == 'true'",
-            (ROOT / ".github/workflows/release.yml").read_text(),
+        release = yaml.load(
+            (ROOT / ".github/workflows/release.yml").read_text(), Loader=yaml.BaseLoader
+        )
+        delivery = release["jobs"]["deploy-manual"]
+        self.assertEqual(delivery["needs"], ["release", "assemble"])
+        self.assertEqual(
+            delivery["if"],
+            "needs.release.outputs.draft-created == 'true' && needs.assemble.result == 'success'",
         )
 
     def test_bounded_same_run_id_and_name_routes(self):
