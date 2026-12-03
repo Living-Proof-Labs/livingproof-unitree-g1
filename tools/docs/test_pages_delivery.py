@@ -78,15 +78,67 @@ class PagesDeliveryTests(unittest.TestCase):
 
     def test_privileges_tokens_and_final_lock_boundary(self):
         self.assertEqual(DOC["permissions"], {"contents": "read"})
-        # actions: read lets the build download the report artifact and the last Pages artifact.
-        self.assertEqual(BUILD["permissions"], {"contents": "read", "actions": "read"})
+        # Only the G1 baseline guard reads deployment metadata.
+        expected_build = {"contents": "read", "actions": "read"}
+        if WORKFLOW.stem == "manual":
+            expected_build["deployments"] = "read"
+        self.assertEqual(BUILD["permissions"], expected_build)
         self.assertEqual(
             DEPLOY["permissions"], {"contents": "read", "pages": "write", "id-token": "write"}
         )
-        model = "go1" if WORKFLOW.stem == "docs" else "g1"
-        self.assertEqual(
-            DEPLOY["concurrency"], {"group": model + "-pages", "cancel-in-progress": "false"}
-        )
+        if WORKFLOW.stem == "docs":
+            self.assertEqual(
+                DEPLOY["concurrency"], {"group": "go1-pages", "cancel-in-progress": "false"}
+            )
+        else:
+            self.assertEqual(
+                DOC["concurrency"],
+                {
+                    "group": "${{ github.event_name == 'pull_request' && "
+                    "format('g1-pages-preview-{0}', github.run_id) || 'g1-pages' }}",
+                    "cancel-in-progress": "false",
+                },
+            )
+            for job in DOC["jobs"].values():
+                self.assertNotIn("concurrency", job)
+            self.assertEqual(DEPLOY["needs"], "build")
+            reset = next(s for s in BUILD["steps"] if s.get("id") == "reset-history")
+            identity = next(s for s in BUILD["steps"] if s.get("id") == "identity")
+            site = next(s for s in BUILD["steps"] if s.get("id") == "reports")
+            self.assertLess(BUILD["steps"].index(identity), BUILD["steps"].index(reset))
+            self.assertLess(BUILD["steps"].index(reset), BUILD["steps"].index(site))
+            self.assertIn("github.event_name == 'workflow_dispatch'", reset["if"])
+            self.assertEqual(
+                reset["env"],
+                {
+                    "PAGES_READ_TOKEN": "${{ github.token }}",
+                    "PROTECTED_REF": "${{ github.ref_protected }}",
+                    "RESET_HISTORY_FROM": "${{ inputs.reset_history_from }}",
+                },
+            )
+            self.assertEqual(reset["timeout-minutes"], "5")
+            release = yaml.load(
+                (ROOT / ".github/workflows/release.yml").read_text(), Loader=yaml.BaseLoader
+            )
+            self.assertEqual(
+                release["jobs"]["deploy-manual"]["permissions"],
+                {
+                    "contents": "read",
+                    "actions": "read",
+                    "deployments": "read",
+                    "pages": "write",
+                    "id-token": "write",
+                },
+            )
+            self.assertEqual(
+                site["with"]["reset-history"],
+                "${{ steps.reset-history.outputs.allowed || 'false' }}",
+            )
+            trigger = DOC["on"]
+            self.assertNotIn("reset_history_from", trigger["workflow_call"]["inputs"])
+            self.assertEqual(
+                trigger["workflow_dispatch"]["inputs"]["reset_history_from"]["default"], ""
+            )
         self.assertNotIn("GH_TOKEN", BUILD.get("env", {}))
         self.assertNotIn("GH_TOKEN", DEPLOY.get("env", {}))
         for s in DEPLOY["steps"]:

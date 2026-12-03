@@ -257,11 +257,12 @@ def _assert_release_job_boundaries(doc):
     assert delivery == {
         "needs": "release",
         "if": "needs.release.outputs.published == 'true'",
-        # actions: read is for the manual's build job, which downloads the release's report
-        # artifact and the previous Pages artifact. A called job cannot hold more than its caller.
+        # The called manual build reads report artifacts and deployment metadata. Its
+        # permissions cannot exceed the caller's; only the final job can write Pages.
         "permissions": {
             "contents": "read",
             "actions": "read",
+            "deployments": "read",
             "pages": "write",
             "id-token": "write",
         },
@@ -280,7 +281,11 @@ def test_release_workflow_keeps_one_contents_writer_and_gated_manual_delivery() 
     manual = _load(WORKFLOWS / "manual.yml")
     assert manual["permissions"] == {"contents": "read"}
     assert set(manual["jobs"]) == {"build", "deploy"}
-    assert manual["jobs"]["build"]["permissions"] == {"contents": "read", "actions": "read"}
+    assert manual["jobs"]["build"]["permissions"] == {
+        "contents": "read",
+        "actions": "read",
+        "deployments": "read",
+    }
     deploy = manual["jobs"]["deploy"]
     assert deploy["permissions"] == {"contents": "read", "pages": "write", "id-token": "write"}
     for step in deploy["steps"]:

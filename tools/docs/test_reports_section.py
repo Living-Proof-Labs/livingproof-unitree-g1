@@ -295,15 +295,26 @@ class WorkflowTests(unittest.TestCase):
     def names(self):
         return [s.get("name", s.get("uses", "")) for s in BUILD["steps"]]
 
-    def test_build_may_read_actions_and_nothing_more(self):
+    def test_build_has_only_the_three_required_read_scopes(self):
         self.assertEqual(MANUAL["permissions"], {"contents": "read"})
-        self.assertEqual(BUILD["permissions"], {"contents": "read", "actions": "read"})
-        deploy = RELEASE["jobs"]["deploy-manual"]["permissions"]
         self.assertEqual(
-            deploy,
-            {"contents": "read", "actions": "read", "pages": "write", "id-token": "write"},
+            BUILD["permissions"],
+            {"contents": "read", "actions": "read", "deployments": "read"},
         )
-        self.assertNotIn("actions", MANUAL["jobs"]["deploy"]["permissions"])
+        self.assertEqual(
+            RELEASE["jobs"]["deploy-manual"]["permissions"],
+            {
+                "contents": "read",
+                "actions": "read",
+                "deployments": "read",
+                "pages": "write",
+                "id-token": "write",
+            },
+        )
+        self.assertEqual(
+            MANUAL["jobs"]["deploy"]["permissions"],
+            {"contents": "read", "pages": "write", "id-token": "write"},
+        )
 
     def test_the_report_steps_run_for_a_release_only_and_in_order(self):
         steps = [
