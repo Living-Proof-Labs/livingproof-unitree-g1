@@ -83,10 +83,37 @@ class PagesDeliveryTests(unittest.TestCase):
         self.assertEqual(
             DEPLOY["permissions"], {"contents": "read", "pages": "write", "id-token": "write"}
         )
-        model = "go1" if WORKFLOW.stem == "docs" else "g1"
-        self.assertEqual(
-            DEPLOY["concurrency"], {"group": model + "-pages", "cancel-in-progress": "false"}
-        )
+        if WORKFLOW.stem == "docs":
+            self.assertEqual(
+                DEPLOY["concurrency"], {"group": "go1-pages", "cancel-in-progress": "false"}
+            )
+        else:
+            self.assertEqual(
+                DOC["concurrency"],
+                {
+                    "group": "${{ github.event_name == 'pull_request' && "
+                    "format('g1-pages-preview-{0}', github.run_id) || 'g1-pages' }}",
+                    "cancel-in-progress": "false",
+                },
+            )
+            for job in DOC["jobs"].values():
+                self.assertNotIn("concurrency", job)
+            self.assertEqual(DEPLOY["needs"], "build")
+            reset = next(s for s in BUILD["steps"] if s.get("id") == "reset-history")
+            identity = next(s for s in BUILD["steps"] if s.get("id") == "identity")
+            site = next(s for s in BUILD["steps"] if s.get("id") == "reports")
+            self.assertLess(BUILD["steps"].index(identity), BUILD["steps"].index(reset))
+            self.assertLess(BUILD["steps"].index(reset), BUILD["steps"].index(site))
+            self.assertIn("github.event_name == 'workflow_dispatch'", reset["if"])
+            self.assertNotIn("GH_TOKEN", reset["env"])
+            self.assertEqual(
+                site["with"]["reset-history"], "${{ steps.reset-history.outputs.allowed || 'false' }}"
+            )
+            trigger = DOC["on"]
+            self.assertNotIn("reset_history_from", trigger["workflow_call"]["inputs"])
+            self.assertEqual(
+                trigger["workflow_dispatch"]["inputs"]["reset_history_from"]["default"], ""
+            )
         self.assertNotIn("GH_TOKEN", BUILD.get("env", {}))
         self.assertNotIn("GH_TOKEN", DEPLOY.get("env", {}))
         for s in DEPLOY["steps"]:
