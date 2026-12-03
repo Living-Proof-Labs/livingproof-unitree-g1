@@ -4,7 +4,16 @@ import json
 import unittest
 import urllib.error
 
-from reset_history import API_ROOT, REPOSITORY, NoRedirect, authorize, records
+from reset_history import (
+    API_ROOT,
+    MAX_TOTAL_REQUESTS,
+    REPOSITORY,
+    NoRedirect,
+    authorize,
+    authorized_records,
+    latest_success,
+    records,
+)
 
 
 class ResetHistoryTests(unittest.TestCase):
@@ -24,7 +33,12 @@ class ResetHistoryTests(unittest.TestCase):
                 {"id": 71, "environment": "github-pages", "sha": "b" * 40},
             ],
             "deployments/72/statuses?per_page=100": [self.status("04", "21", "failure")],
-            "deployments/71/statuses?per_page=100": [self.status("03", "20")],
+            "deployments/71/statuses?per_page=100": [
+                self.status("03", "20"),
+                self.status("02", "20", "in_progress"),
+                self.status("02", "20", "queued"),
+                self.status("02", "20", "waiting"),
+            ],
         }
 
     @staticmethod
@@ -54,6 +68,11 @@ class ResetHistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already serves this release"):
             authorize(self.env, self.responses.__getitem__)
 
+    def test_unknown_status_is_not_success_or_silently_discarded(self):
+        self.responses["deployments/71/statuses?per_page=100"][-1]["state"] = "unrecognized"
+        with self.assertRaisesRegex(ValueError, "Unknown Pages deployment status"):
+            authorize(self.env, self.responses.__getitem__)
+
     def test_ambiguous_latest_success_refused(self):
         self.responses["deployments/72/statuses?per_page=100"].append(self.status("03", "21"))
         with self.assertRaisesRegex(ValueError, "ambiguous"):
@@ -77,7 +96,7 @@ class ResetHistoryTests(unittest.TestCase):
                     authorize({**self.env, key: value}, self.responses.__getitem__)
 
 
-class PublicDeploymentReadTests(unittest.TestCase):
+class ScopedDeploymentReadTests(unittest.TestCase):
     resource = "deployments?environment=github-pages&per_page=100"
 
     @staticmethod
@@ -88,24 +107,24 @@ class PublicDeploymentReadTests(unittest.TestCase):
         reply.headers = {"Content-Length": str(len(body)), **headers}
         return reply
 
-    def test_reads_public_official_pages_without_credentials(self):
+    def test_reads_exact_official_pages_with_only_scoped_token(self):
         calls = []
 
         def read(request, timeout):
-            self.assertIsNone(request.get_header("Authorization"))
+            self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
             self.assertEqual(request.get_method(), "GET")
             calls.append(request.full_url)
             if len(calls) == 1:
                 return self.response([{"id": n} for n in range(100)])
             return self.response([{"id": 100}])
 
-        rows = records(self.resource, read)
+        rows = records(self.resource, "test-token", read)
         self.assertEqual(rows[-1], {"id": 100})
         self.assertEqual(
             calls, [f"{API_ROOT}{self.resource}&page={page}" for page in (1, 2)]
         )
 
-    def test_public_permission_and_rate_limit_errors_have_no_fallback(self):
+    def test_permission_and_rate_limit_errors_have_no_fallback(self):
         for code in (403, 404, 429):
             with self.subTest(code=code):
                 calls = []
@@ -115,7 +134,7 @@ class PublicDeploymentReadTests(unittest.TestCase):
                     raise urllib.error.HTTPError(request.full_url, code, "Denied", {}, None)
 
                 with self.assertRaises(urllib.error.HTTPError):
-                    records(self.resource, refused)
+                    records(self.resource, "test-token", refused)
                 self.assertEqual(len(calls), 1)
 
     def test_incomplete_or_malformed_pages_refuse(self):
@@ -123,16 +142,58 @@ class PublicDeploymentReadTests(unittest.TestCase):
             (self.response([{}], **{"Content-Length": "100"}), "Incomplete"),
             (
                 self.response([{}], Link='<https://example.com/page/2>; rel="next"'),
-                "Incomplete public",
+                "Incomplete GitHub",
             ),
-            (self.response({"not": "a list"}), "Invalid public"),
+            (self.response({"not": "a list"}), "Invalid GitHub"),
         )
         for reply, error in cases:
             with self.subTest(error=error):
                 with self.assertRaisesRegex(ValueError, error):
-                    records(self.resource, lambda request, timeout: reply)
+                    records(self.resource, "test-token", lambda request, timeout: reply)
 
     def test_redirects_are_not_followed(self):
         self.assertIsNone(
             NoRedirect().redirect_request(None, None, 302, None, {}, "https://example.com/")
         )
+
+
+    def test_94_deployments_fit_one_authenticated_request_budget(self):
+        calls = []
+
+        def read(request, timeout):
+            self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
+            calls.append(request.full_url)
+            if request.full_url == f"{API_ROOT}{self.resource}&page=1":
+                return self.response(
+                    [
+                        {"id": n, "environment": "github-pages", "sha": "a" * 40}
+                        for n in range(1, 95)
+                    ]
+                )
+            if request.full_url == f"{API_ROOT}deployments/94/statuses?per_page=100&page=1":
+                return self.response([ResetHistoryTests.status("03", "20")])
+            return self.response([])
+
+        live = latest_success(authorized_records("test-token", read))
+        self.assertEqual(live, ("20/42", "a" * 40))
+        self.assertEqual(len(calls), 95)
+        self.assertLess(len(calls), MAX_TOTAL_REQUESTS)
+
+    def test_refuses_unscoped_calls_and_stops_at_the_total_request_bound(self):
+        calls = []
+
+        def read(request, timeout):
+            calls.append(request.full_url)
+            return self.response([])
+
+        for route, token in ((self.resource, None), ("actions/runs", "test-token")):
+            with self.subTest(route=route):
+                with self.assertRaisesRegex(ValueError, "Scoped token and exact deployment"):
+                    authorized_records(token, read)(route)
+        self.assertEqual(calls, [])
+        bounded = authorized_records("test-token", read, limit=2)
+        bounded(self.resource)
+        bounded("deployments/1/statuses?per_page=100")
+        with self.assertRaisesRegex(ValueError, "request budget exhausted"):
+            bounded("deployments/2/statuses?per_page=100")
+        self.assertEqual(len(calls), 2)

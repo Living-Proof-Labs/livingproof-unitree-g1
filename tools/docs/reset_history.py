@@ -19,6 +19,9 @@ API_ROOT = f"https://api.github.com/repos/{REPOSITORY}/"
 MAX_PAGES = 10
 PAGE_SIZE = 100
 MAX_RESPONSE = 1024 * 1024
+MAX_TOTAL_REQUESTS = 150
+DEPLOYMENT_LIST = "deployments?environment=github-pages&per_page=100"
+STATUS_LIST = re.compile(r"deployments/[1-9][0-9]*/statuses\?per_page=100")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -26,48 +29,68 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-PUBLIC_API = urllib.request.build_opener(NoRedirect)
+GITHUB_API = urllib.request.build_opener(NoRedirect)
 
 
-def records(resource, open_url=PUBLIC_API.open):
-    """Read only bounded, public deployment metadata; never send the Actions token."""
+def records(resource, token, open_url):
+    """Read only exact same-repository deployment inventory and status endpoints."""
+    if not token or (resource != DEPLOYMENT_LIST and not STATUS_LIST.fullmatch(resource)):
+        raise ValueError("Scoped token and exact deployment endpoint are required")
     result = []
     for page in range(1, MAX_PAGES + 1):
         request = urllib.request.Request(
             f"{API_ROOT}{resource}&page={page}",
             headers={
                 "Accept": "application/vnd.github+json",
+                "Authorization": f"Bearer {token}",
                 "X-GitHub-Api-Version": "2022-11-28",
                 "User-Agent": "unitree-g1-pages-history-reset",
             },
         )
         with open_url(request, timeout=10) as response:
             if response.status != 200:
-                raise ValueError("Public Pages deployment metadata is unavailable")
+                raise ValueError("GitHub Pages deployment metadata is unavailable")
             data = response.read(MAX_RESPONSE + 1)
             length = response.headers.get("Content-Length")
             link = response.headers.get("Link", "")
         if len(data) > MAX_RESPONSE or (length is not None and int(length) != len(data)):
-            raise ValueError("Incomplete or oversized public Pages deployment metadata")
+            raise ValueError("Incomplete or oversized GitHub Pages deployment metadata")
         records_page = json.loads(data)
         if (
             not isinstance(records_page, list)
             or len(records_page) > PAGE_SIZE
             or any(not isinstance(item, dict) for item in records_page)
         ):
-            raise ValueError("Invalid public Pages deployment inventory")
+            raise ValueError("Invalid GitHub Pages deployment inventory")
         result.extend(records_page)
         if len(records_page) < PAGE_SIZE:
             if re.search(r';\s*rel="next"', link):
-                raise ValueError("Incomplete public Pages deployment page")
+                raise ValueError("Incomplete GitHub Pages deployment page")
             return result
-    raise ValueError("Public Pages deployment metadata exceeds pagination bound")
+    raise ValueError("GitHub Pages deployment metadata exceeds pagination bound")
+
+
+def authorized_records(token, open_url=GITHUB_API.open, limit=MAX_TOTAL_REQUESTS):
+    """Share one request budget across the deployment inventory and its statuses."""
+    count = 0
+
+    def bounded_open(request, *, timeout):
+        nonlocal count
+        if count >= limit:
+            raise ValueError("GitHub Pages deployment request budget exhausted")
+        count += 1
+        return open_url(request, timeout=timeout)
+
+    def read(resource):
+        return records(resource, token, bounded_open)
+
+    return read
 
 
 def latest_success(list_records):
     successes = []
     known_deployments = set()
-    for deployment in list_records("deployments?environment=github-pages&per_page=100"):
+    for deployment in list_records(DEPLOYMENT_LIST):
         deployment_id = deployment["id"]
         if (
             type(deployment_id) is not int
@@ -79,9 +102,10 @@ def latest_success(list_records):
         if deployment["environment"] != "github-pages":
             raise ValueError("Unexpected Pages deployment environment")
         for status in list_records(f"deployments/{deployment_id}/statuses?per_page=100"):
-            if status["state"] not in (
-                "error", "failure", "inactive", "in_progress", "pending", "queued", "success"
-            ):
+            if status["state"] not in {
+                "error", "failure", "inactive", "in_progress",
+                "pending", "queued", "success", "waiting"
+            }:
                 raise ValueError("Unknown Pages deployment status")
             if status["state"] == "success":
                 stamp = datetime.fromisoformat(status["created_at"].replace("Z", "+00:00"))
@@ -102,7 +126,7 @@ def latest_success(list_records):
     return f"{match[1]}/{match[2]}", source
 
 
-def authorize(env, list_records=records):
+def authorize(env, list_records):
     expected = env.get("RESET_HISTORY_FROM") or ""
     candidate = env.get("GITHUB_SHA") or ""
     if (
@@ -124,7 +148,7 @@ def authorize(env, list_records=records):
 
 def main():
     try:
-        authorize(os.environ)
+        authorize(os.environ, authorized_records(os.environ.get("PAGES_READ_TOKEN")))
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
             handle.write("allowed=true\n")
     except (KeyError, TypeError, ValueError, OSError) as error:

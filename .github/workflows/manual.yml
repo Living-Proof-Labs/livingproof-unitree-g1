@@ -36,6 +36,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      deployments: read
     outputs:
       run_attempt: ${{ steps.identity.outputs.run_attempt }}
       pages-id: ${{ steps.pages-artifact.outputs.artifact-id }}
@@ -60,7 +61,9 @@ jobs:
       - name: Authorize a one-time report history replacement
         id: reset-history
         if: github.event_name == 'workflow_dispatch' && inputs.reset_history_from != ''
+        timeout-minutes: 5
         env:
+          PAGES_READ_TOKEN: ${{ github.token }}
           PROTECTED_REF: ${{ github.ref_protected }}
           RESET_HISTORY_FROM: ${{ inputs.reset_history_from }}
         run: python tools/docs/reset_history.py
