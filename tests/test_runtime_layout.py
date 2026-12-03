@@ -56,3 +56,50 @@ def test_prepare_only_requests_pins_when_explicitly_enabled(installed_data, monk
     runtime.prepare(tmp_path / "without-fetch")
     destination = runtime.prepare(tmp_path / "with-fetch", fetch=True)
     assert fetched == [destination]
+
+
+@pytest.mark.parametrize("location", ["package", "bundle", "site", "user-site"])
+def test_prepare_refuses_installed_directories(installed_data, monkeypatch, tmp_path, location):
+    package = installed_data.parent
+    system_site = tmp_path / "system-site"
+    user_site = tmp_path / "user-site"
+    monkeypatch.setattr(runtime, "_PACKAGE", package)
+    monkeypatch.setattr(runtime.sysconfig, "get_path", lambda _: str(system_site))
+    monkeypatch.setattr(runtime.site, "getusersitepackages", lambda: str(user_site))
+    protected = {
+        "package": package,
+        "bundle": installed_data,
+        "site": system_site,
+        "user-site": user_site,
+    }[location]
+    output = protected / "unexpected" / "runtime"
+    with pytest.raises(ValueError, match="outside the installed package and site-packages"):
+        runtime.prepare(output)
+    assert not output.parent.exists()
+
+
+@pytest.mark.parametrize("kind", ["directory-link", "dangling-link", "file"])
+def test_prepare_refuses_unsafe_destination_components(installed_data, tmp_path, kind):
+    actual = tmp_path / "actual"
+    component = tmp_path / "component"
+    if kind == "file":
+        component.write_text("not a directory", encoding="utf-8")
+    else:
+        if kind == "directory-link":
+            actual.mkdir()
+        component.symlink_to(actual, target_is_directory=True)
+
+    for output in (component, component / "unexpected" / "runtime"):
+        with pytest.raises(ValueError, match="Unsafe runtime destination component"):
+            runtime.prepare(output)
+    if kind == "directory-link":
+        assert not any(actual.iterdir())
+    else:
+        assert not actual.exists()
+
+
+def test_prepare_accepts_new_relative_destination_with_real_parents(
+    installed_data, monkeypatch, tmp_path
+):
+    monkeypatch.chdir(tmp_path)
+    assert runtime.prepare(Path("workspace/g1")) == tmp_path / "workspace" / "g1"

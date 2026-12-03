@@ -34,7 +34,8 @@ Both configurations use the same in-step PD. Every 0.002 s physics step runs `mj
 
 For a wheel or source-archive installation, prepare a **new**, writable directory for
 the bundled profiles and the checksum-verified upstream files. This does not
-write into the installed package. Use a fresh directory when changing releases.
+write into the installed package or site-packages. Choose a path without symlinks
+and use a fresh directory when changing releases.
 
 ```bash
 unset LIVINGPROOF_UNITREE_G1_ROOT
