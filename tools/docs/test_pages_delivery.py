@@ -118,10 +118,10 @@ class PagesDeliveryTests(unittest.TestCase):
             )
             self.assertEqual(reset["timeout-minutes"], "5")
             release = yaml.load(
-                (ROOT / ".github/workflows/release.yml").read_text(), Loader=yaml.BaseLoader
+                (ROOT / ".github/workflows/publish-manual.yml").read_text(), Loader=yaml.BaseLoader
             )
             self.assertEqual(
-                release["jobs"]["deploy-manual"]["permissions"],
+                release["jobs"]["deploy"]["permissions"],
                 {
                     "contents": "read",
                     "actions": "read",
@@ -160,9 +160,14 @@ class PagesDeliveryTests(unittest.TestCase):
                 "Deploy verified manual",
             ],
         )
-        self.assertIn(
-            "needs.release.outputs.published == 'true'",
-            (ROOT / ".github/workflows/release.yml").read_text(),
+        release = yaml.load(
+            (ROOT / ".github/workflows/publish-manual.yml").read_text(), Loader=yaml.BaseLoader
+        )
+        delivery = release["jobs"]["deploy"]
+        self.assertEqual(delivery["needs"], "select")
+        self.assertEqual(
+            delivery["if"],
+            "needs.select.outputs.tag != ''",
         )
 
     def test_bounded_same_run_id_and_name_routes(self):

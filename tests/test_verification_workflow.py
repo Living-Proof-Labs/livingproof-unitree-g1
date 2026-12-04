@@ -60,7 +60,8 @@ def test_report_runs_for_pull_requests_merge_groups_and_main():
     assert set(on) == {"pull_request", "merge_group", "push"}
     assert on["merge_group"]["types"] == ["checks_requested"]
     assert on["push"]["branches"] == ["main"]
-    assert "if" not in REPORT and "needs" not in REPORT
+    assert REPORT["if"] == "github.event_name != 'push'"
+    assert "needs" not in REPORT
 
 
 def test_gate_waits_for_the_report_and_ignores_the_grade():
@@ -70,6 +71,7 @@ def test_gate_waits_for_the_report_and_ignores_the_grade():
     assert gate["if"] == "always()"
     env = gate["steps"][0]["env"]
     assert env == {
+        "EVENT_NAME": "${{ github.event_name }}",
         "TEST_RESULT": "${{ needs.test.result }}",
         "REPORT_RESULT": "${{ needs.report.result }}",
         "SITE_RESULT": "${{ needs.reports-site.result }}",
@@ -100,7 +102,8 @@ SITE_STEP = re.compile(
 def test_reports_section_is_built_from_the_same_runs_report_on_every_run():
     job = DOC["jobs"]["reports-site"]
     assert job["needs"] == "report"
-    assert "permissions" not in job and "if" not in job
+    assert "permissions" not in job
+    assert job["if"] == "github.event_name != 'push'"
     uses = [step.get("uses", "") for step in job["steps"]]
     assert re.fullmatch(r"actions/checkout@[0-9a-f]{40}", uses[0])
     assert job["steps"][0]["with"] == {"persist-credentials": "false"}
@@ -137,7 +140,11 @@ def test_a_reports_section_that_cannot_be_built_fails_the_gate_too():
 
 # The three places this repository calls the Verification Reports Action. They move together.
 ACTION = "Living-Proof-Labs/verification-reports-action"
-ACTION_FILES = (".github/workflows/test.yml", ".github/workflows/manual.yml")
+ACTION_FILES = (
+    ".github/workflows/test.yml",
+    ".github/workflows/manual.yml",
+    ".github/workflows/reports.yml",
+)
 ACTION_REFERENCE = re.compile(
     rf"^\s*(?:-\s+)?(?:uses:\s+)?{ACTION}/(?P<path>\.github/workflows/report\.yml|site)"
     r"@(?P<sha>[0-9a-f]{40}) # (?P<tag>v\d+\.\d+\.\d+)$",
@@ -159,14 +166,16 @@ def _action_references():
     return found
 
 
-def test_three_action_references_pin_one_release_and_name_its_tag():
+def test_five_action_references_pin_one_release_and_name_its_tag():
     found = _action_references()
     assert sorted((name, path) for name, path, _, _ in found) == [
         (".github/workflows/manual.yml", "site"),
+        (".github/workflows/reports.yml", ".github/workflows/report.yml"),
+        (".github/workflows/reports.yml", "site"),
         (".github/workflows/test.yml", ".github/workflows/report.yml"),
         (".github/workflows/test.yml", "site"),
     ]
-    assert len({(sha, tag) for _, _, sha, tag in found}) == 1, "re-pin all three together"
+    assert len({(sha, tag) for _, _, sha, tag in found}) == 1, "re-pin all five together"
 
 
 def test_the_action_is_pinned_at_or_after_the_first_adopted_release():

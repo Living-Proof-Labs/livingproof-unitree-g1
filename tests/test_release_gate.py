@@ -153,6 +153,9 @@ def _context(
     trigger_event: str = "push",
     head_branch: str = "main",
     head_repo: str = _REPO,
+    head_repo_id: str = "1234",
+    workflow_path: str = ".github/workflows/test.yml",
+    protected: bool = True,
     conclusion: str = "success",
     head_sha: str = _SHA_A,
     sha: str = _SHA_A,
@@ -163,11 +166,14 @@ def _context(
             "ref": "refs/heads/main",
             "sha": sha,
             "repository": _REPO,
+            "repository_id": "1234",
+            "ref_protected": protected,
             "event": {
                 "workflow_run": {
                     "event": trigger_event,
                     "head_branch": head_branch,
-                    "head_repository": {"full_name": head_repo},
+                    "head_repository": {"full_name": head_repo, "id": head_repo_id},
+                    "path": workflow_path,
                     "conclusion": conclusion,
                     "head_sha": head_sha,
                 }
@@ -181,6 +187,9 @@ def _evaluate_release_gate_cases(expr: str) -> list[str]:
     if not _eval_expr(expr, _context()):
         problems.append("release job rejects a passing main push Test run on matching SHA")
     bad_cases = [
+        ("unprotected main", _context(protected=False)),
+        ("unexpected Test path", _context(workflow_path=".github/workflows/other.yml")),
+        ("different repository ID", _context(head_repo_id="4321")),
         ("failed Test", _context(conclusion="failure")),
         ("cancelled Test", _context(conclusion="cancelled")),
         ("skipped Test", _context(conclusion="skipped")),

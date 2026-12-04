@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Publish verified Unitree G1 distributions to PyPI
+run-name: PyPI ${{ inputs.release_tag }} @ ${{ inputs.source_sha }}
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing immutable Unitree G1 release tag
+        required: true
+        type: string
+      source_sha:
+        description: Exact protected-main release source
+        required: true
+        type: string
+      release_run_id:
+        description: Exact dispatch-pypi.yml relay run ID
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: unitree-g1-pypi-${{ inputs.source_sha }}
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'Living-Proof-Labs/livingproof-unitree-g1' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.retain.outputs.artifact-id }}
+      checksums: ${{ steps.receipt.outputs.checksums }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Authenticate and stage both original immutable distributions
+        id: stage
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/split-pypi-proof@66bdb686e0103c3357a579f2e002b17853cf8a87 # v9.18.0
+        with:
+          mode: stage
+          distribution: livingproof-unitree-g1
+          tag: ${{ inputs.release_tag }}
+          source-sha: ${{ inputs.source_sha }}
+          relay-run-id: ${{ inputs.release_run_id }}
+      - name: Seal the authenticated staged bytes before running package code
+        id: receipt
+        working-directory: pypi-dist
+        env:
+          RELEASE_TAG: ${{ steps.stage.outputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+(\.[0-9]+){2}$ ]]
+          version=$(printf '%s' "$RELEASE_TAG" | cut -c2-)
+          wheel="livingproof_unitree_g1-$version-py3-none-any.whl"
+          sdist="livingproof_unitree_g1-$version.tar.gz"
+          {
+            echo 'checksums<<G1_AUTHENTICATED_SHA256SUMS'
+            sha256sum -- "$wheel" "$sdist"
+            echo 'G1_AUTHENTICATED_SHA256SUMS'
+          } >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: '3.12.16'
+          version: '0.13.8'
+      - name: Check exact staged distribution metadata
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@8fcc5d80015e27a71d4ee29740a8efc5fcddb09b # v9.17.0
+      - name: Install OSMesa
+        run: sudo apt-get update && sudo apt-get install -y libosmesa6
+      - name: Exercise both original archives without rebuilding them
+        env:
+          TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+){2}$ ]]
+          git worktree add --detach "$RUNNER_TEMP/release-src" "$SOURCE_SHA"
+          bash "$RUNNER_TEMP/release-src/tools/check_distributions.sh" verify "$GITHUB_WORKSPACE/pypi-dist" "${TAG#v}"
+      - name: Compare the tested bytes to the pre-smoke seal
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/verify-pypi@66bdb686e0103c3357a579f2e002b17853cf8a87 # v9.18.0
+        with:
+          checksums: ${{ steps.receipt.outputs.checksums }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: retain
+        with:
+          name: unitree-g1-pypi-originals-${{ github.run_attempt }}
+          path: pypi-dist/
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    needs: prepare
+    if: >-
+      github.repository == 'Living-Proof-Labs/livingproof-unitree-g1' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' &&
+      needs.prepare.outputs.artifact-id != '' && needs.prepare.outputs.checksums != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    environment:
+      name: pypi
+      url: https://pypi.org/project/livingproof-unitree-g1/
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
+          path: pypi-dist/
+          merge-multiple: true
+      - name: Recheck the original bytes after transfer
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/verify-pypi@66bdb686e0103c3357a579f2e002b17853cf8a87 # v9.18.0
+        with:
+          checksums: ${{ needs.prepare.outputs.checksums }}
+      - name: Publish through the registered Trusted Publisher
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: pypi-dist/

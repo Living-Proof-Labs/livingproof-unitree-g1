@@ -77,8 +77,12 @@ def test_ci_runs_the_suite_on_pull_request():
 
 def test_workflows_and_tasks_do_not_run_verification():
     assert sorted(p.name for p in (ROOT / ".github/workflows").iterdir()) == [
+        "dispatch-pypi.yml",
         "manual.yml",
+        "publish-manual.yml",
+        "publish-pypi.yml",
         "release.yml",
+        "reports.yml",
         "test.yml",
     ]
     assert not (ROOT / "tools/repin.py").exists() and not (ROOT / "tools/pr_comment.py").exists()

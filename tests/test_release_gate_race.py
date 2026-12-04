@@ -114,7 +114,8 @@ def completion(*, tip: str, tested: str, conclusion: str = "success", **override
     run = {
         "event": "push",
         "head_branch": "main",
-        "head_repository": {"full_name": REPO},
+        "head_repository": {"full_name": REPO, "id": "1234"},
+        "path": ".github/workflows/test.yml",
         "conclusion": conclusion,
         "head_sha": tested,
     }
@@ -125,6 +126,8 @@ def completion(*, tip: str, tested: str, conclusion: str = "success", **override
             "ref": "refs/heads/main",
             "sha": tip,  # workflow_run: last commit on the default branch
             "repository": REPO,
+            "repository_id": "1234",
+            "ref_protected": True,
             "event": {"workflow_run": run},
         }
     }
@@ -212,6 +215,8 @@ def test_release_race_model(name: str, events: list[tuple], expected: list) -> N
         {"event": "merge_group", "head_branch": "gh-readonly-queue/main/pr-1-abc"},
         {"event": "workflow_dispatch"},
         {"head_branch": "feature"},
+        {"path": ".github/workflows/other.yml"},
+        {"head_repository": {"full_name": REPO, "id": "4321"}},
         {"head_repository": {"full_name": "someone-else/livingproof-unitree-g1"}},
     ],
 )
@@ -247,35 +252,40 @@ def test_test_workflow_still_runs_on_push_to_main() -> None:
 def _assert_release_job_boundaries(doc):
     assert doc["permissions"] == {"contents": "read"}
     jobs = doc["jobs"]
-    assert set(jobs) == {"release", "deploy-manual"}
+    assert set(jobs) == {"release", "package-release", "assemble"}
     job = jobs["release"]
     assert "steps" not in job, "repository code must not run with contents: write"
     assert job["permissions"] == {"contents": "write"}
     assert job["uses"].startswith(f"{GUIDELINES}/.github/workflows/semantic-release.yml@v")
-    assert not {"secrets", "with", "env", "continue-on-error", "needs"} & set(job)
-    delivery = jobs["deploy-manual"]
-    assert delivery == {
-        "needs": "release",
-        "if": "needs.release.outputs.published == 'true'",
-        # The called manual build reads report artifacts and deployment metadata. Its
-        # permissions cannot exceed the caller's; only the final job can write Pages.
-        "permissions": {
-            "contents": "read",
-            "actions": "read",
-            "deployments": "read",
-            "pages": "write",
-            "id-token": "write",
-        },
-        "uses": "./.github/workflows/manual.yml",
-        "with": {
-            "release_tag": "${{ needs.release.outputs.git-tag }}",
-            "release_version": "${{ needs.release.outputs.version }}",
-        },
+    assert job["with"] == {"draft-release": True}
+    assert not {"secrets", "env", "continue-on-error", "needs"} & set(job)
+    builder = jobs["package-release"]
+    assert builder["needs"] == "release"
+    assert builder["permissions"] == {"contents": "read"}
+    assert not {"secrets", "environment", "continue-on-error"} & set(builder)
+    assembly = jobs["assemble"]
+    assert assembly["needs"] == ["release", "package-release"]
+    assert assembly["permissions"] == {"contents": "write"}
+    assert "needs.package-release.outputs.attempt == github.run_attempt" in assembly["if"]
+    download, check, attach = assembly["steps"]
+    assert download["uses"].startswith("actions/download-artifact@")
+    assert download["with"]["artifact-ids"] == "${{ needs.package-release.outputs.artifact-id }}"
+    assert check["env"] == {
+        "CHECKSUM_DIGEST": "${{ needs.package-release.outputs.checksum-digest }}",
+        "RELEASE_VERSION": "${{ needs.release.outputs.version }}",
     }
+    assert check["run"].splitlines()[-1] == 'diff -u SHA256SUMS <(sha256sum -- "$wheel" "$sdist")'
+    assert attach["uses"].startswith(f"{GUIDELINES}/.github/actions/publish-draft-release@")
+    assert attach["with"]["asset-policy"] == "strict"
+    assert attach["with"]["assets"].splitlines() == [
+        "dist/livingproof_unitree_g1-${{ needs.release.outputs.version }}-py3-none-any.whl",
+        "dist/livingproof_unitree_g1-${{ needs.release.outputs.version }}.tar.gz",
+        "dist/SHA256SUMS",
+    ]
     assert "concurrency" not in doc
 
 
-def test_release_workflow_keeps_one_contents_writer_and_gated_manual_delivery() -> None:
+def test_release_workflow_separates_builder_assembly_and_gated_manual_delivery() -> None:
     _assert_release_job_boundaries(_load(RELEASE))
     assert "cancel-in-progress" not in RELEASE.read_text(encoding="utf-8")
     manual = _load(WORKFLOWS / "manual.yml")
@@ -296,7 +306,11 @@ def test_release_workflow_keeps_one_contents_writer_and_gated_manual_delivery() 
 
 @pytest.mark.parametrize(
     "mutation",
-    ["extra-job", "writer-steps", "delivery-write", "ungated", "no-dependency", "delivery-steps"],
+    [
+        "extra-job",
+        "writer-steps",
+        "uncontrolled-assembly",
+    ],
 )
 def test_release_job_boundary_mutations_are_rejected(mutation):
     doc = _load(RELEASE)
@@ -304,25 +318,10 @@ def test_release_job_boundary_mutations_are_rejected(mutation):
         doc["jobs"]["extra"] = {"run": "unreviewed"}
     elif mutation == "writer-steps":
         doc["jobs"]["release"]["steps"] = [{"run": "python untrusted.py"}]
-    elif mutation == "delivery-write":
-        doc["jobs"]["deploy-manual"]["permissions"]["contents"] = "write"
-    elif mutation == "ungated":
-        doc["jobs"]["deploy-manual"]["if"] = "always()"
-    elif mutation == "no-dependency":
-        del doc["jobs"]["deploy-manual"]["needs"]
-    else:
-        doc["jobs"]["deploy-manual"]["steps"] = [{"run": "python untrusted.py"}]
+    elif mutation == "uncontrolled-assembly":
+        doc["jobs"]["assemble"]["steps"][0]["with"]["artifact-ids"] = "1234"
     with pytest.raises(AssertionError):
         _assert_release_job_boundaries(doc)
-
-
-@pytest.mark.parametrize("published", ["true", "false", "", "missing", "failed", "skipped"])
-def test_manual_delivery_requires_successfully_published_release(published):
-    job = _load(RELEASE)["jobs"]["deploy-manual"]
-    assert job["needs"] == "release"
-    assert gate_allows(
-        job["if"], {"needs": {"release": {"outputs": {"published": published}}}}
-    ) == (published == "true")
 
 
 def test_release_workflow_listens_only_to_the_test_workflow_by_its_exact_name() -> None:
