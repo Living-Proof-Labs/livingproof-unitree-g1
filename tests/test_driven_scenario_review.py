@@ -29,9 +29,8 @@ def _sha(path: Path) -> str:
 
 
 def _runner() -> dict:
-    dist = importlib.metadata.distribution("livingproof-sim-mujoco")
-    commit = json.loads(dist.read_text("direct_url.json"))["vcs_info"]["commit_id"]
-    return {"tag": f"v{dist.version}", "commit": commit}
+    version = importlib.metadata.version("livingproof-sim-mujoco")
+    return {"tag": f"v{version}", "commit": evidence.adapter_commit()}
 
 
 def _driven() -> tuple[str, dict, dict]:

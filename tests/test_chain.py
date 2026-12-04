@@ -2,7 +2,7 @@
 """The robot package publishes an adapter and configurations.
 
 It does not grade, and it does not select a world or a scenario. The simulator
-dependency stays a released tag because the adapter tests import it.
+dependency stays a released registry package because the adapter tests import it.
 """
 
 import importlib
@@ -12,8 +12,6 @@ from pathlib import Path
 
 import lpl_g1
 from lpl_g1 import ROOT
-
-TAG = re.compile(r"v\d+\.\d+\.\d+")
 
 
 def test_adapter_is_the_published_contract():
@@ -25,15 +23,21 @@ def test_adapter_is_the_published_contract():
     assert not hasattr(adapter, "world")
 
 
-def test_simulator_dependency_is_a_released_tag():
-    """Adapter tests import livingproof-sim-mujoco. The pin is a release tag."""
+def test_simulator_dependency_keeps_torch_and_media_with_the_cpu_index():
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    source = pyproject["tool"]["uv"]["sources"]["livingproof-sim-mujoco"]
-    assert set(source) == {"git", "tag"}
-    assert TAG.fullmatch(source["tag"])
-    assert "rev" not in source and "branch" not in source
-    uv_lock = (ROOT / "uv.lock").read_text()
-    assert f"livingproof-sim-mujoco.git?tag={source['tag']}#" in uv_lock
+    uv = pyproject["tool"]["uv"]
+    (requirement,) = [
+        name
+        for name in pyproject["project"]["dependencies"]
+        if name.startswith("livingproof-sim-mujoco")
+    ]
+    assert re.fullmatch(r"livingproof-sim-mujoco\[torch,media\]>=3\.\d+\.\d+", requirement)
+    assert "livingproof-sim-mujoco" not in uv["sources"]
+    assert "torch" in pyproject["project"]["dependencies"]
+    assert uv["sources"]["torch"] == {"index": "pytorch-cpu"}
+    assert uv["index"] == [
+        {"name": "pytorch-cpu", "url": "https://download.pytorch.org/whl/cpu", "explicit": True}
+    ]
 
 
 def test_robot_repository_does_no_grading():

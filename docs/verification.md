@@ -43,7 +43,7 @@ as the `verification-report` artifact. A pull request run keeps that artifact fo
   reports run again on the new release.
 - The trial reads the digest of each configuration profile and the simulator pin recorded in
   a lock. After changing a profile in `configurations/`, `robot.json` or the simulator pin, run
-  `python3 tools/verification/lock.py` and commit the lock diff. The tests fail on a stale lock.
+  `uv run --locked python tools/verification/lock.py` after syncing the locked simulator, and commit the lock diff. The tests fail on a stale lock.
   The specs, world, verifier and reporter pins are edited by hand from a release tag.
 
 A release publishes the reports section through the Repository manual workflow, from the
