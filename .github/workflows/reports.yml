@@ -16,7 +16,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: Living-Proof-Labs/verification-reports-action/.github/workflows/report.yml@2207a7f349b2596dfe401473646f885c77bd8765 # v4.1.2
+    uses: Living-Proof-Labs/verification-reports-action/.github/workflows/report.yml@425a53d25d055f0a50b62823f70a1bc7b93d3047 # v4.2.1
     with:
       definitions: verifications/*.toml
       evaluators: evaluators.yml
@@ -37,7 +37,7 @@ jobs:
           path: artifacts/verification-report
       - name: Place the thresholds the report cites under media
         run: python3 tools/docs/reports_section.py place-thresholds artifacts/verification-report
-      - uses: Living-Proof-Labs/verification-reports-action/site@2207a7f349b2596dfe401473646f885c77bd8765 # v4.1.2
+      - uses: Living-Proof-Labs/verification-reports-action/site@425a53d25d055f0a50b62823f70a1bc7b93d3047 # v4.2.1
         with:
           runs-dir: artifacts/verification-report
           output-dir: artifacts/reports-site/reports
