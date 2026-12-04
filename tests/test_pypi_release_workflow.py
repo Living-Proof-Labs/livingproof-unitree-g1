@@ -123,3 +123,38 @@ def test_assembly_requires_exact_complete_asset_set(tmp_path, extra):
         check=False,
     )
     assert (result.returncode == 0) == (extra is None), result
+
+
+@pytest.mark.parametrize(
+    "workflow,job", [("release.yml", "package-release"), ("publish-pypi.yml", "prepare")]
+)
+def test_release_proofs_provision_exact_python_before_uv(workflow, job):
+    steps = load(workflow)["jobs"][job]["steps"]
+    native = load("test.yml")["jobs"]["test"]["steps"]
+    setup = next(
+        step for step in native if step.get("uses", "").startswith("actions/setup-python@")
+    )
+    python_index = next(
+        i
+        for i, step in enumerate(steps)
+        if step.get("uses", "").startswith("actions/setup-python@")
+    )
+    uv_index = next(
+        i for i, step in enumerate(steps) if step.get("uses", "").startswith("astral-sh/setup-uv@")
+    )
+    proof_index = next(
+        i for i, step in enumerate(steps) if "check_distributions.sh" in step.get("run", "")
+    )
+    assert steps[python_index] == setup
+    assert setup["with"]["python-version"] == "3.12.16"
+    assert python_index < uv_index < proof_index
+    assert steps[uv_index]["with"]["python-version"] == "3.12.16"
+    assert (
+        "--no-python-downloads"
+        in (WORKFLOWS.parents[1] / "tools/check_distributions.sh").read_text()
+    )
+    assert "id-token" not in load(workflow)["jobs"][job]["permissions"]
+    assert all(
+        "setup-python@" not in step.get("uses", "")
+        for step in load("publish-pypi.yml")["jobs"]["publish"]["steps"]
+    )
