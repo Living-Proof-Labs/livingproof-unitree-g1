@@ -252,7 +252,7 @@ def test_test_workflow_still_runs_on_push_to_main() -> None:
 def _assert_release_job_boundaries(doc):
     assert doc["permissions"] == {"contents": "read"}
     jobs = doc["jobs"]
-    assert set(jobs) == {"release", "package-release", "assemble", "deploy-manual"}
+    assert set(jobs) == {"release", "package-release", "assemble"}
     job = jobs["release"]
     assert "steps" not in job, "repository code must not run with contents: write"
     assert job["permissions"] == {"contents": "write"}
@@ -282,25 +282,6 @@ def _assert_release_job_boundaries(doc):
         "dist/livingproof_unitree_g1-${{ needs.release.outputs.version }}.tar.gz",
         "dist/SHA256SUMS",
     ]
-    delivery = jobs["deploy-manual"]
-    assert delivery == {
-        "needs": ["release", "assemble"],
-        "if": "needs.release.outputs.draft-created == 'true' && needs.assemble.result == 'success'",
-        # The called manual build reads report artifacts and deployment metadata. Its
-        # permissions cannot exceed the caller's; only the final job can write Pages.
-        "permissions": {
-            "contents": "read",
-            "actions": "read",
-            "deployments": "read",
-            "pages": "write",
-            "id-token": "write",
-        },
-        "uses": "./.github/workflows/manual.yml",
-        "with": {
-            "release_tag": "${{ needs.release.outputs.git-tag }}",
-            "release_version": "${{ needs.release.outputs.version }}",
-        },
-    }
     assert "concurrency" not in doc
 
 
@@ -328,10 +309,6 @@ def test_release_workflow_separates_builder_assembly_and_gated_manual_delivery()
     [
         "extra-job",
         "writer-steps",
-        "delivery-write",
-        "ungated",
-        "no-dependency",
-        "delivery-steps",
         "uncontrolled-assembly",
     ],
 )
@@ -341,32 +318,10 @@ def test_release_job_boundary_mutations_are_rejected(mutation):
         doc["jobs"]["extra"] = {"run": "unreviewed"}
     elif mutation == "writer-steps":
         doc["jobs"]["release"]["steps"] = [{"run": "python untrusted.py"}]
-    elif mutation == "delivery-write":
-        doc["jobs"]["deploy-manual"]["permissions"]["contents"] = "write"
-    elif mutation == "ungated":
-        doc["jobs"]["deploy-manual"]["if"] = "always()"
-    elif mutation == "no-dependency":
-        del doc["jobs"]["deploy-manual"]["needs"]
     elif mutation == "uncontrolled-assembly":
         doc["jobs"]["assemble"]["steps"][0]["with"]["artifact-ids"] = "1234"
-    else:
-        doc["jobs"]["deploy-manual"]["steps"] = [{"run": "python untrusted.py"}]
     with pytest.raises(AssertionError):
         _assert_release_job_boundaries(doc)
-
-
-@pytest.mark.parametrize("draft", ["true", "false", ""])
-@pytest.mark.parametrize("assembly", ["success", "failure", "cancelled", "skipped"])
-def test_manual_delivery_requires_successfully_published_release(draft, assembly):
-    job = _load(RELEASE)["jobs"]["deploy-manual"]
-    assert job["needs"] == ["release", "assemble"]
-    context = {
-        "needs": {
-            "release": {"outputs": {"draft-created": draft}},
-            "assemble": {"result": assembly},
-        }
-    }
-    assert gate_allows(job["if"], context) == (draft == "true" and assembly == "success")
 
 
 def test_release_workflow_listens_only_to_the_test_workflow_by_its_exact_name() -> None:

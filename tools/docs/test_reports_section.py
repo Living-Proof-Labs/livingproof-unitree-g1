@@ -21,6 +21,9 @@ ROOT = Path(__file__).resolve().parents[2]
 MANUAL = yaml.load((ROOT / ".github/workflows/manual.yml").read_text(), Loader=yaml.BaseLoader)
 TEST = yaml.load((ROOT / ".github/workflows/test.yml").read_text(), Loader=yaml.BaseLoader)
 RELEASE = yaml.load((ROOT / ".github/workflows/release.yml").read_text(), Loader=yaml.BaseLoader)
+PUBLICATION = yaml.load(
+    (ROOT / ".github/workflows/publish-manual.yml").read_text(), Loader=yaml.BaseLoader
+)
 BUILD = MANUAL["jobs"]["build"]
 REPOSITORY = "Living-Proof-Labs/livingproof-unitree-g1"
 COMMIT = "a" * 40
@@ -34,8 +37,8 @@ RELEASE_ONLY = (
 def good_run(**changes):
     run = {
         "id": 4242,
-        "name": "Test",
-        "path": ".github/workflows/test.yml",
+        "name": "Main verification reports",
+        "path": ".github/workflows/reports.yml",
         "head_sha": COMMIT,
         "head_branch": "main",
         "event": "push",
@@ -76,14 +79,14 @@ class ChooseRunTests(unittest.TestCase):
         self.assertEqual(
             api.calls,
             [
-                f"repos/{REPOSITORY}/actions/workflows/test.yml/runs"
+                f"repos/{REPOSITORY}/actions/workflows/reports.yml/runs"
                 f"?head_sha={COMMIT}&event=push&branch=main&status=success&per_page=1",
                 f"repos/{REPOSITORY}/actions/runs/4242",
             ],
         )
 
     def test_no_run_found_is_refused(self):
-        with self.assertRaisesRegex(ValueError, "No successful Test run"):
+        with self.assertRaisesRegex(ValueError, "No successful Main verification reports run"):
             choose_run(fake_api(good_run(), listed=[]), REPOSITORY, COMMIT, "")
 
     def test_a_run_that_is_not_the_released_push_to_main_is_refused(self):
@@ -302,7 +305,7 @@ class WorkflowTests(unittest.TestCase):
             {"contents": "read", "actions": "read", "deployments": "read"},
         )
         self.assertEqual(
-            RELEASE["jobs"]["deploy-manual"]["permissions"],
+            PUBLICATION["jobs"]["deploy"]["permissions"],
             {
                 "contents": "read",
                 "actions": "read",
@@ -318,7 +321,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_the_report_steps_run_for_a_release_only_and_in_order(self):
         steps = [
-            self.step("Choose the Test run that wrote the reports"),
+            self.step("Choose the Main verification reports run that wrote the reports"),
             self.step("Download the verification report"),
             self.step("Build the reports section"),
         ]
@@ -330,14 +333,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertLess(order[-1], build)
 
     def test_the_run_is_chosen_by_a_checked_script_not_an_expression(self):
-        choose = self.step("Choose the Test run that wrote the reports")
+        choose = self.step("Choose the Main verification reports run that wrote the reports")
         self.assertEqual(choose["id"], "report-run")
         self.assertEqual(choose["run"], "python tools/docs/reports_section.py select-run")
         self.assertEqual(
             choose["env"],
             {
                 "GITHUB_TOKEN": "${{ github.token }}",
-                "EVENT_RUN": "${{ github.event.workflow_run.id }}",
                 "RELEASE_COMMIT": "${{ github.sha }}",
             },
         )

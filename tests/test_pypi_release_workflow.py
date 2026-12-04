@@ -30,8 +30,8 @@ def test_only_attempt_bound_release_and_relay_names_are_used():
 
 def test_release_and_pages_do_not_depend_on_pypi():
     release = load("release.yml")
-    assert set(release["jobs"]) == {"release", "package-release", "assemble", "deploy-manual"}
-    assert release["jobs"]["deploy-manual"]["needs"] == ["release", "assemble"]
+    assert set(release["jobs"]) == {"release", "package-release", "assemble"}
+    assert load("publish-manual.yml")["jobs"]["deploy"]["needs"] == "select"
     relay = load("dispatch-pypi.yml")
     assert relay["on"] == {
         "workflow_run": {"workflows": ["Release"], "types": ["completed"], "branches": ["main"]}

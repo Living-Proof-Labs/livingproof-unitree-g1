@@ -3,7 +3,7 @@
 
 import itertools
 import os
-import re
+import yaml
 import subprocess
 import unittest
 from pathlib import Path
@@ -27,8 +27,9 @@ class MergeQueueGateTests(unittest.TestCase):
         self.assertNotIn("paths-ignore:", text)
 
     def test_actual_gate_command_rejects_incomplete_results(self):
-        gate = WORKFLOW.read_text().split("  verification-gate:\n", 1)[1]
-        command = re.search(r"^        run: (.+)$", gate, re.M).group(1)
+        command = yaml.safe_load(WORKFLOW.read_text())["jobs"]["verification-gate"]["steps"][0][
+            "run"
+        ]
         results = ("success", "failure", "cancelled", "skipped", "neutral", "", "unknown")
         for test, report, site in itertools.product(results, repeat=3):
             with self.subTest(test=test, report=report, site=site):
@@ -36,6 +37,7 @@ class MergeQueueGateTests(unittest.TestCase):
                     ["bash", "-eu", "-c", command],
                     env={
                         **os.environ,
+                        "EVENT_NAME": "merge_group",
                         "TEST_RESULT": test,
                         "REPORT_RESULT": report,
                         "SITE_RESULT": site,

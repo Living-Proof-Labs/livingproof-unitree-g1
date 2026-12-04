@@ -31,6 +31,7 @@ from livingproof_sim_mujoco.pins import local
 from lpl_g1.adapter import ROBOT
 from lpl_g1.profiles import configuration, controller
 from lpl_g1.scene import build
+from lpl_g1.runtime import writable_output
 
 DEPLOY_MUJOCO_YAML = "deploy/deploy_mujoco/configs/g1.yaml"
 
@@ -350,12 +351,16 @@ def main(argv=None) -> int:
     ap.add_argument("--ticks", type=int, default=500)
     ap.add_argument("--out", type=Path, default=ROOT / "artifacts" / "reference-compare.json")
     a = ap.parse_args(argv)
+    try:
+        output = writable_output(a.out)
+    except (OSError, RuntimeError, ValueError) as error:
+        ap.exit(1, f"Cannot write Unitree G1 reference output: {error}\n")
     res = {}
     for name in a.configuration or ["playground", "stock"]:
         for label, cmd in (("walk_0.5", (0.5, 0.0, 0.0)), ("stand_0", (0.0, 0.0, 0.0))):
             res[f"{name}/{label}"] = run(name, cmd, a.ticks)
-    a.out.parent.mkdir(parents=True, exist_ok=True)
-    a.out.write_text(json.dumps(res, indent=2) + "\n")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(res, indent=2) + "\n")
     ok = True
     for k, v in res.items():
         f = v["first_divergence"]

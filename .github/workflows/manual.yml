@@ -82,14 +82,13 @@ jobs:
         run: python -m unittest discover -s tools/docs/tests
       - name: Test release identity and served bytes
         run: python -m unittest discover -s tools/docs -p "test_*.py"
-      # A release publishes the reports of the Test run for the released commit. The run is
+      # A release publishes the reports of the Main verification reports run for the released commit. The run is
       # chosen by a script that refuses any run that is not that commit's successful push to main.
-      - name: Choose the Test run that wrote the reports
+      - name: Choose the Main verification reports run that wrote the reports
         id: report-run
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          EVENT_RUN: ${{ github.event.workflow_run.id }}
           RELEASE_COMMIT: ${{ github.sha }}
         run: python tools/docs/reports_section.py select-run
       - name: Download the verification report

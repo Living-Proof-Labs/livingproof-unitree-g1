@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Publish released manual
+on:
+  workflow_run:
+    workflows: [Release, Main verification reports]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  select:
+    if: >-
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.event.workflow_run.head_repository.id == github.repository_id &&
+      github.event.workflow_run.head_sha == github.sha &&
+      ((github.event.workflow_run.path == '.github/workflows/release.yml' &&
+        github.event.workflow_run.event == 'workflow_run') ||
+       (github.event.workflow_run.path == '.github/workflows/reports.yml' &&
+        github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.select.outputs.tag }}
+      version: ${{ steps.select.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/docs/select_publication.py
+  deploy:
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/manual.yml
+    with:
+      release_tag: ${{ needs.select.outputs.tag }}
+      release_version: ${{ needs.select.outputs.version }}
+    needs: select
+    if: needs.select.outputs.tag != ''

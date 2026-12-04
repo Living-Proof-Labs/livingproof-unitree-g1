@@ -16,17 +16,6 @@ if [[ "$mode" == build ]]; then
     --no-create-gitignore --out-dir "$dist"
 else
   [[ -n "$expected" && -d "$dist" ]]
-  # A release from the old Git-based dependency graph can still ship on GitHub but
-  # is not eligible for the future PyPI receiver.
-  python3 -I - <<'PY'
-import tomllib
-from pathlib import Path
-packages = tomllib.loads(Path("uv.lock").read_text())["package"]
-sim, = (p for p in packages if p["name"] == "livingproof-sim-mujoco")
-assert sim["source"] == {"registry": "https://pypi.org/simple"}, sim["source"]
-torch = [p["source"] for p in packages if p["name"] == "torch"]
-assert torch and all(p == {"registry": "https://download.pytorch.org/whl/cpu"} for p in torch)
-PY
 fi
 
 wheels=("$dist"/livingproof_unitree_g1-*-py3-none-any.whl)
@@ -45,7 +34,7 @@ version=${version%-py3-none-any.whl}
 tmp=$(mktemp -d)
 tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf -- "$tmp"' EXIT
-export MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
+export MUJOCO_GL=${MUJOCO_GL:-osmesa} PYOPENGL_PLATFORM=${PYOPENGL_PLATFORM:-osmesa}
 unset LIVINGPROOF_UNITREE_G1_ROOT PYTHONPATH
 (
   cd "$dist"
@@ -59,7 +48,13 @@ for archive in "${wheels[0]}" "${sdists[0]}"; do
   check=$(mktemp -d "$tmp/installed.XXXXXXXX")
   envdir="$check/env"
   runtime="$check/runtime"
-  UV_PROJECT_ENVIRONMENT="$envdir" uv sync --locked --no-dev --no-install-project
+  # The report checkout keeps its Git runner source. Distribution consumers use
+  # this separately reviewed public CPU closure, identical in build and verify.
+  uv --no-config venv --python python3 "$envdir"
+  uv --no-config pip sync --python "$envdir/bin/python" --require-hashes \
+    --index-url https://pypi.org/simple \
+    --extra-index-url https://download.pytorch.org/whl/cpu \
+    --index-strategy unsafe-best-match "$repo/tools/package-proof-requirements.txt"
   uv --no-config pip install --no-deps --python "$envdir/bin/python" "$archive"
   uv --no-config pip check --python "$envdir/bin/python"
   (
@@ -85,8 +80,7 @@ assert not Path(lpl_g1.__file__).resolve().is_relative_to(repo)
 assert lpl_g1.ROOT == ROBOT.root == runtime
 if sys.platform == "linux":
     assert metadata.version("torch").endswith("+cpu")
-if mode == "verify":
-    assert metadata.distribution("livingproof-sim-mujoco").read_text("direct_url.json") is None
+assert metadata.distribution("livingproof-sim-mujoco").read_text("direct_url.json") is None
 assert all(
     (runtime / r).read_bytes() == (repo / r).read_bytes()
     for r in ("robot.json", "manifest.json", "runner.json", "pins.json")

@@ -4,16 +4,17 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import shutil
 import site
 import stat
 import sysconfig
 
-from lpl_g1 import RUNTIME_ROOT_ENV, _BUNDLED_ROOT, _PACKAGE
+from lpl_g1 import ROOT, RUNTIME_ROOT_ENV, _BUNDLED_ROOT, _PACKAGE, _runtime_root
 
 
-def _writable_destination(destination: Path) -> Path:
+def _writable_destination(destination: Path, *, file: bool = False) -> Path:
     root = destination.expanduser()
     if not root.is_absolute():
         root = Path.cwd() / root
@@ -35,14 +36,44 @@ def _writable_destination(destination: Path) -> Path:
     # Do not resolve the requested path: that would conceal symlink components.
     for part in (*reversed(root.parents), root):
         try:
-            mode = part.lstat().st_mode
+            info = part.lstat()
         except FileNotFoundError:
             continue
-        if stat.S_ISLNK(mode) or not stat.S_ISDIR(mode):
+        if file and part == root:
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError(f"Unsafe output file {part}: expected an unaliased regular file")
+        elif not stat.S_ISDIR(info.st_mode):
             raise ValueError(
                 f"Unsafe runtime destination component {part}: expected a real directory"
             )
     return root
+
+
+def require_writable_runtime() -> Path:
+    """Return the checkout, or require the exact prepared external root for a write."""
+    if not _BUNDLED_ROOT.is_dir():
+        return ROOT
+    configured = os.environ.get(RUNTIME_ROOT_ENV)
+    if not configured or ROOT == _BUNDLED_ROOT:
+        raise RuntimeError(
+            f"This command writes data. Prepare a new external root with python -m lpl_g1.runtime "
+            f"and set {RUNTIME_ROOT_ENV} before running it."
+        )
+    root = _writable_destination(Path(configured))
+    if root != ROOT:
+        raise RuntimeError(f"{RUNTIME_ROOT_ENV} changed; start the command with its prepared root")
+    for asset in _BUNDLED_ROOT.rglob("*"):
+        if asset.is_file():
+            _writable_destination(root / asset.relative_to(_BUNDLED_ROOT), file=True)
+    return _runtime_root(_BUNDLED_ROOT, ROOT, str(root))
+
+
+def writable_output(destination: Path) -> Path:
+    """Preserve explicit checkout paths; installed tools must not overwrite into site-packages."""
+    require_writable_runtime()
+    if not _BUNDLED_ROOT.is_dir():
+        return destination
+    return _writable_destination(destination, file=True)
 
 
 def prepare(destination: Path, *, fetch: bool = False) -> Path:

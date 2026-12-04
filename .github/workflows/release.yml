@@ -28,20 +28,7 @@ jobs:
       github.event.workflow_run.head_sha == github.sha
     permissions:
       contents: write
-    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.17.0
-  deploy-manual:
-    permissions:
-      contents: read
-      actions: read
-      deployments: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/manual.yml
-    with:
-      release_tag: ${{ needs.release.outputs.git-tag }}
-      release_version: ${{ needs.release.outputs.version }}
-    needs: [release, assemble]
-    if: needs.release.outputs.draft-created == 'true' && needs.assemble.result == 'success'
+    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.18.5
   package-release:
     needs: release
     if: >-

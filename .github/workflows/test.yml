@@ -74,6 +74,7 @@ jobs:
       - name: Build and exercise both candidate G1 archives
         run: bash tools/check_distributions.sh build "$RUNNER_TEMP/g1-candidate"
   report:
+    if: github.event_name != 'push'
     name: Verification report
     # The Verification Reports Action runs every definition under verifications/ against this
     # commit and uploads the reports as the `verification-report` artifact. A robot FAIL grade
@@ -88,6 +89,7 @@ jobs:
       definitions: verifications/*.toml
       evaluators: evaluators.yml
   reports-site:
+    if: github.event_name != 'push'
     name: Reports section
     # Builds the section a release publishes, from this run's own report artifact, so a report
     # that cannot be published fails here and not at the release. History is restored only when
@@ -119,7 +121,14 @@ jobs:
     steps:
       - name: Require the complete test matrix, a written report and a publishable section
         env:
+          EVENT_NAME: ${{ github.event_name }}
           TEST_RESULT: ${{ needs.test.result }}
           REPORT_RESULT: ${{ needs.report.result }}
           SITE_RESULT: ${{ needs.reports-site.result }}
-        run: test "$TEST_RESULT" = success && test "$REPORT_RESULT" = success && test "$SITE_RESULT" = success
+        run: |
+          test "$TEST_RESULT" = success
+          if [ "$EVENT_NAME" = push ]; then
+            test "$REPORT_RESULT" = skipped && test "$SITE_RESULT" = skipped
+          else
+            test "$REPORT_RESULT" = success && test "$SITE_RESULT" = success
+          fi

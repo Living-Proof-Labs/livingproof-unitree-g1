@@ -33,7 +33,11 @@ ROOT = Path(__file__).resolve().parents[1]
 VERIFICATIONS = ROOT / "verifications"
 ACTION = "Living-Proof-Labs/verification-reports-action"
 ACTION_LOCK = "tests/smoke/g1/unitree-g1-stock-mujoco-hallway.lock.json"
-ACTION_FILES = (".github/workflows/test.yml", ".github/workflows/manual.yml")
+ACTION_FILES = (
+    ".github/workflows/test.yml",
+    ".github/workflows/manual.yml",
+    ".github/workflows/reports.yml",
+)
 PIN = re.compile(rf"{re.escape(ACTION)}/\S+@([0-9a-f]{{40}}) # (v\d+\.\d+\.\d+)")
 VERIFIER_TAG = re.compile(r"^export const VERIFIER_WORKFLOW_TAG = '([^']+)';$", re.M)
 
@@ -171,6 +175,7 @@ def test_one_lock_that_disagrees_with_the_action_fails(releases, verifier_tag):
 def test_reports_action_pins_that_disagree_fail(tmp_path):
     for name in ACTION_FILES:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(f"uses: {ACTION}/site@{'a' * 40} # v4.1.1\n")
     (tmp_path / ACTION_FILES[0]).write_text(f"uses: {ACTION}/site@{'a' * 40} # v4.1.1\n")
     (tmp_path / ACTION_FILES[1]).write_text(f"uses: {ACTION}/site@{'b' * 40} # v4.1.1\n")
     with pytest.raises(AssertionError, match="disagree"):

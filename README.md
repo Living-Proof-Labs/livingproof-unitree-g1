@@ -7,7 +7,7 @@ Living Proof Labs robot package for the Unitree G1 humanoid, in the [robot-capab
 
 Living Proof Labs does not train controllers. A robot is checked only with a controller its maker or a maintained project has already published, run unchanged.
 
-This package publishes the adapter and the configuration profiles. The adapter does not select a world or a scenario. The definitions in `verifications/` do, for CI only: every change is checked with the [Verification Reports Action](https://github.com/Living-Proof-Labs/verification-reports-action), and each release publishes [Unitree G1's verification reports](https://docs.livingprooflabs.com/livingproof-unitree-g1/reports/). The earlier results are kept in the archived [livingproof-verification reports](https://docs.livingprooflabs.com/livingproof-verification/reports/index.html).
+This package publishes the adapter and the configuration profiles. The adapter does not select a world or a scenario. The definitions in `verifications/` do, for CI only: every change is checked with the [Verification Reports Action](https://github.com/Living-Proof-Labs/verification-reports-action), and successful same-commit reports accompany the released manual at [Unitree G1's verification reports](https://docs.livingprooflabs.com/livingproof-unitree-g1/reports/). The earlier results are kept in the archived [livingproof-verification reports](https://docs.livingprooflabs.com/livingproof-verification/reports/index.html).
 
 ## Files
 
@@ -61,3 +61,29 @@ task profile:measure                                     # width, length, mass f
 The adapter entry point is `lpl_g1.adapter:ROBOT` (`[tool.livingproof] adapter`).
 
 GitHub Actions runs that pytest command and ruff on `ubuntu-24.04` and `ubuntu-24.04-arm` for pull requests and pushes to `main`.
+
+### Package publication and reports
+
+The native `Test` matrix proves a standalone wheel and sdist through
+`bash tools/check_distributions.sh build ABSOLUTE_NEW_DIRECTORY`. The protected
+PR and merge-group `Robot verification gate` still requires native tests, real
+reports and the report-site build. On main, the native gate drives the existing
+attempt-bound Release → relay → Trusted Publishing chain independently of Pages.
+Main reports run separately; manual publication waits for both the immutable
+release and a successful report from that exact protected commit. Missing or
+failed reports never become a successful Pages deployment.
+
+The root Git simulator source and verification locks remain report-scoped and
+unchanged. Installed package proof uses `tools/package-proof-requirements.txt`,
+a hash-locked public CPU dependency closure, for both candidate and original
+released archives. It does not present a registry installation as a Git snapshot.
+This closure was exported from registry candidate #161's lock using pinned
+`uv 0.13.8 export --frozen --no-dev --no-emit-project --no-header`; regeneration
+requires review of the corresponding registry-only source lock. It is not used
+by report generation and does not change the package's dependency metadata.
+
+The receiver verifies the original wheel/sdist bytes, with isolated installs,
+`pip check`, all pinned runtime assets and stock/Playground parity before upload.
+Local hosts without OSMesa can explicitly select `MUJOCO_GL=egl` and
+`PYOPENGL_PLATFORM=egl`; hosted native checks retain OSMesa on both architectures.
+No old tag is published, and no manual upload is part of this path.
