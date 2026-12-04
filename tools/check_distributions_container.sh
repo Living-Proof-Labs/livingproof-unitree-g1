@@ -6,7 +6,8 @@ set -euo pipefail
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 mode=${1:?Expected build or verify}
 dist=${2:?Expected an absolute distribution directory}
-version=${3:-}
+version=${3:?Expected the exact distribution version}
+[[ "$version" =~ ^[0-9]+(\.[0-9]+){2}(\.dev[0-9]+)?$ ]]
 [[ "$dist" == /* && ( "$mode" == build || "$mode" == verify ) ]]
 if [[ "$mode" == build ]]; then
   [[ ! -e "$dist" ]]
@@ -56,5 +57,17 @@ docker run --rm --init --read-only --cap-drop ALL --security-opt no-new-privileg
     node /metadata/check.mjs
   ' g1-package-proof "$mode" "$target" "$version"
 if [[ "$mode" == build ]]; then
+  # Match the strict release assembly policy before reading container output.
+  [[ -d "$scratch/dist" && ! -L "$scratch/dist" ]]
+  wheel="livingproof_unitree_g1-$version-py3-none-any.whl"
+  sdist="livingproof_unitree_g1-$version.tar.gz"
+  shopt -s nullglob dotglob
+  entries=("$scratch/dist"/*)
+  [[ ${#entries[@]} == 3 ]]
+  for asset in SHA256SUMS "$wheel" "$sdist"; do
+    [[ -f "$scratch/dist/$asset" && ! -L "$scratch/dist/$asset" ]]
+  done
+  (cd "$scratch/dist" && sha256sum -- "$wheel" "$sdist") > "$metadata/host-SHA256SUMS"
+  diff -u "$scratch/dist/SHA256SUMS" "$metadata/host-SHA256SUMS"
   mv -- "$scratch/dist" "$dist"
 fi
