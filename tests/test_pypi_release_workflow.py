@@ -79,7 +79,7 @@ def test_relay_and_receiver_share_the_exact_released_authentication_contract():
     assert receipt["working-directory"] == "pypi-dist"
     assert receipt["env"]["RELEASE_TAG"] == "${{ steps.stage.outputs.tag }}"
     assert 'sha256sum -- "$wheel" "$sdist"' in receipt["run"]
-    assert 'check_distributions.sh" verify' in prepare["steps"][-3]["run"]
+    assert 'check_distributions_container.sh" verify' in prepare["steps"][-3]["run"]
     assert prepare["steps"][-2]["uses"] == publish["steps"][1]["uses"]
     assert prepare["steps"][-2]["with"]["checksums"] == "${{ steps.receipt.outputs.checksums }}"
     assert prepare["outputs"]["checksums"] == "${{ steps.receipt.outputs.checksums }}"
@@ -123,3 +123,23 @@ def test_assembly_requires_exact_complete_asset_set(tmp_path, extra):
         check=False,
     )
     assert (result.returncode == 0) == (extra is None), result
+
+
+@pytest.mark.parametrize(
+    "workflow,job", [("release.yml", "package-release"), ("publish-pypi.yml", "prepare")]
+)
+def test_release_proofs_use_image_without_job_time_interpreter_install(workflow, job):
+    selected = load(workflow)["jobs"][job]
+    assert selected["timeout-minutes"] == "25"
+    steps = selected["steps"]
+    assert not any(
+        "setup-python@" in step.get("uses", "") or "setup-uv@" in step.get("uses", "")
+        for step in steps
+    )
+    assert not any("apt-get" in step.get("run", "") for step in steps)
+    assert sum("check_distributions_container.sh" in step.get("run", "") for step in steps) == 1
+    assert "id-token" not in selected["permissions"]
+    assert not any("check-pypi-metadata@" in step.get("uses", "") for step in steps)
+    uploader = load("publish-pypi.yml")["jobs"]["publish"]
+    assert uploader["permissions"] == {"id-token": "write"}
+    assert not any("docker" in step.get("run", "") for step in uploader["steps"])

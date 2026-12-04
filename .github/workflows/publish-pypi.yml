@@ -65,14 +65,6 @@ jobs:
             sha256sum -- "$wheel" "$sdist"
             echo 'G1_AUTHENTICATED_SHA256SUMS'
           } >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
-        with:
-          python-version: '3.12.16'
-          version: '0.13.8'
-      - name: Check exact staged distribution metadata
-        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@8fcc5d80015e27a71d4ee29740a8efc5fcddb09b # v9.17.0
-      - name: Install OSMesa
-        run: sudo apt-get update && sudo apt-get install -y libosmesa6
       - name: Exercise both original archives without rebuilding them
         env:
           TAG: ${{ inputs.release_tag }}
@@ -82,7 +74,7 @@ jobs:
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+){2}$ ]]
           git worktree add --detach "$RUNNER_TEMP/release-src" "$SOURCE_SHA"
-          bash "$RUNNER_TEMP/release-src/tools/check_distributions.sh" verify "$GITHUB_WORKSPACE/pypi-dist" "${TAG#v}"
+          bash "$RUNNER_TEMP/release-src/tools/check_distributions_container.sh" verify "$GITHUB_WORKSPACE/pypi-dist" "${TAG#v}"
       - name: Compare the tested bytes to the pre-smoke seal
         uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/verify-pypi@66bdb686e0103c3357a579f2e002b17853cf8a87 # v9.18.0
         with:
