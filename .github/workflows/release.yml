@@ -28,7 +28,7 @@ jobs:
       github.event.workflow_run.head_sha == github.sha
     permissions:
       contents: write
-    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.21.0
+    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.21.1
   package-release:
     needs: release
     if: >-
@@ -115,7 +115,7 @@ jobs:
           done
           diff -u SHA256SUMS <(sha256sum -- "$wheel" "$sdist")
       - name: Publish verified distributions and verify anonymous downloads
-        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@f5b701c5d4dcad7c51f48bc8b4e5544e04a5b7d0 # v9.21.0
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@464e33533e157a67215b7c588b202729310cd6c4 # v9.21.1
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           asset-policy: strict
