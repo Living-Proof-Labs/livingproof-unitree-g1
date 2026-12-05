@@ -32,12 +32,12 @@
     },
     "verifier": {
       "repository": "Living-Proof-Labs/capability-verifier",
-      "tag": "v4.2.1"
+      "tag": "v4.2.13"
     },
     "reporter": {
       "repository": "Living-Proof-Labs/livingproof-capability-report",
-      "tag": "v3.27.0",
-      "commit": "76b1a3ebe1aef3dff468ed620fb5032a9c25236e"
+      "tag": "v4.0.11",
+      "commit": "c7c9f350bcd74376aab97d8e1a74a4466114a3dd"
     }
   },
   "world": {
