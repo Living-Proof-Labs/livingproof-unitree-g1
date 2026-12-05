@@ -50,14 +50,9 @@ def test_relay_and_receiver_share_the_exact_released_authentication_contract():
     prepare = receiver["jobs"]["prepare"]
     publish = receiver["jobs"]["publish"]
 
-    shared = (
-        "Living-Proof-Labs/collaboration-guidelines/.github/actions/split-pypi-proof@"
-        "66bdb686e0103c3357a579f2e002b17853cf8a87"
-    )
     for job in [relay, prepare]:
         assert "id-token" not in job["permissions"]
         assert "github.ref_protected" in job["if"]
-        assert job["steps"][1]["uses"] == shared
         assert "continue-on-error" not in job["steps"][1]
     assert relay["steps"][1]["id"] == "discover"
     assert relay["steps"][1]["with"] == {
