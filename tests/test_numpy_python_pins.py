@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Per-Python numpy pins stay resolvable without freezing today's versions.
+"""Per-Python numpy floors stay resolvable without freezing today's versions.
 
 ``requires-python`` covers both sides of 3.12. numpy 2.5 needs Python >=3.12, so
-the ``python_version < '3.12'`` pin stays below 2.5 and the ``>= 3.12`` pin stays
-at or above 2.5.4. A later bump of the 3.12 line still passes when pyproject,
-``uv.lock`` ``requires-dist``, the locked package and the install all agree.
+the ``python_version < '3.12'`` line stays below 2.5 and the ``>= 3.12`` line stays
+at or above 2.5.4. pyproject declares a ``>=`` floor on each side (#174); ``uv.lock``
+``requires-dist`` repeats it, and the locked package, its dependency entry and the
+install name one version at or above that floor.
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ NUMPY_RENOVATE_RULE = {
     ),
     "matchManagers": ["pep621"],
     "matchPackageNames": ["numpy"],
-    "matchCurrentValue": r"/^==2\.4\./",
+    "matchCurrentValue": r"/^>=2\.4\./",
     "allowedVersions": "<2.5",
 }
 PYTHON_VERSION = re.compile(r"(?m)^[ \t]*python-version:[ \t]*['\"]?([^'\"#\s]+)['\"]?[ \t]*$")
@@ -60,12 +61,12 @@ def _bound(python_full: str) -> SpecifierSet:
     return AT_LEAST_3_12
 
 
-def _exact_version(specifier: SpecifierSet | str | None) -> str | None:
+def _declared_version(specifier: SpecifierSet | str | None) -> str | None:
     if specifier is None or specifier == "":
         return None
     parsed = specifier if isinstance(specifier, SpecifierSet) else SpecifierSet(str(specifier))
     specs = list(parsed)
-    if len(specs) == 1 and specs[0].operator == "==":
+    if len(specs) == 1:
         return specs[0].version
     return None
 
@@ -101,7 +102,7 @@ def _root(packages: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 
 def numpy_pin_problems(dependencies: list[str], packages: list[dict[str, Any]]) -> list[str]:
-    """Problems when a Python sees anything but one in-range numpy pin, agreed everywhere."""
+    """Problems unless each Python sees one in-range numpy floor, locked at or above it."""
     requirements = [Requirement(dep) for dep in dependencies if Requirement(dep).name == "numpy"]
     distributions = _numpy_distributions(packages)
     root = _root(packages)
@@ -120,19 +121,19 @@ def numpy_pin_problems(dependencies: list[str], packages: list[dict[str, Any]]) 
         env = _environment(python_full, sys_platform)
         where = f"Python {python_full} on {sys_platform}"
         pinned = [
-            _exact_version(req.specifier)
+            _declared_version(req.specifier)
             for req in requirements
             if req.marker is None or req.marker.evaluate(env)
         ]
         if len(pinned) != 1 or pinned[0] is None:
-            problems.append(f"{where}: expected exactly one exact numpy pin, found {pinned}")
+            problems.append(f"{where}: expected exactly one numpy requirement, found {pinned}")
             continue
         version = pinned[0]
         bound = _bound(python_full)
         if Version(version) not in bound:
             problems.append(f"{where}: numpy pin {version} does not satisfy {bound}")
         required = [
-            _exact_version(item.get("specifier") or "")
+            _declared_version(item.get("specifier") or "")
             for item in declared
             if _matches(item.get("marker"), env)
         ]
@@ -144,12 +145,19 @@ def numpy_pin_problems(dependencies: list[str], packages: list[dict[str, Any]]) 
         dependency_versions = [
             item.get("version") for item in resolved if _matches(item.get("marker"), env)
         ]
-        if required != [version] or locked != [version] or dependency_versions != [version]:
+        if (
+            required != [version]
+            or len(locked) != 1
+            or Version(locked[0]) < Version(version)
+            or dependency_versions != locked
+        ):
             problems.append(
-                f"{where}: numpy sources disagree: pyproject {version}, "
+                f"{where}: numpy sources disagree: pyproject floor {version}, "
                 f"requires-dist {required}, locked package {locked}, "
                 f"dependency {dependency_versions}"
             )
+        elif Version(locked[0]) not in bound:
+            problems.append(f"{where}: locked numpy {locked[0]} does not satisfy {bound}")
     return problems
 
 
@@ -176,7 +184,7 @@ def _locked_numpy_version(
 def _selected_pin(dependencies: list[str], python_full: str, sys_platform: str) -> list[str | None]:
     env = _environment(python_full, sys_platform)
     return [
-        _exact_version(req.specifier)
+        _declared_version(req.specifier)
         for req in (Requirement(dep) for dep in dependencies)
         if req.name == "numpy" and (req.marker is None or req.marker.evaluate(env))
     ]
@@ -192,8 +200,44 @@ def test_each_python_has_one_numpy_pin_and_every_source_agrees():
 
     import numpy
 
-    selected = _selected_pin(dependencies, platform.python_version(), sys.platform)
-    assert selected == [numpy.__version__]
+    locked = _locked_numpy_version(lock["package"], platform.python_version(), sys.platform)
+    (floor,) = _selected_pin(dependencies, platform.python_version(), sys.platform)
+    assert numpy.__version__ == locked
+    assert Version(floor) <= Version(locked)
+
+
+def _synthetic_lock(floor: str, below: str, above: str) -> list[dict[str, Any]]:
+    below_fork = "python_full_version < '3.12'"
+    above_fork = "python_full_version >= '3.12'"
+    return [
+        {"name": "numpy", "version": below, "wheels": [], "resolution-markers": [below_fork]},
+        {"name": "numpy", "version": above, "wheels": [], "resolution-markers": [above_fork]},
+        {
+            "name": "livingproof-unitree-g1",
+            "dependencies": [
+                {"name": "numpy", "version": below, "marker": below_fork},
+                {"name": "numpy", "version": above, "marker": above_fork},
+            ],
+            "metadata": {
+                "requires-dist": [
+                    {"name": "numpy", "marker": below_fork, "specifier": f">={floor}"},
+                    {"name": "numpy", "marker": above_fork, "specifier": ">=2.5.4"},
+                ]
+            },
+        },
+    ]
+
+
+def test_a_lock_above_its_floor_passes_and_one_below_is_refused():
+    """Rivet's ruling (#174): a floor may sit below the locked version, never above it."""
+    dependencies = [
+        "numpy>=2.4.6; python_version < '3.12'",
+        "numpy>=2.5.4; python_version >= '3.12'",
+    ]
+    assert numpy_pin_problems(dependencies, _synthetic_lock("2.4.6", "2.4.6", "2.5.4")) == []
+    assert numpy_pin_problems(dependencies, _synthetic_lock("2.4.6", "2.4.9", "2.6.1")) == []
+    below_floor = numpy_pin_problems(dependencies, _synthetic_lock("2.4.6", "2.4.5", "2.5.4"))
+    assert below_floor and all("3.11" in problem for problem in below_floor), below_floor
 
 
 def test_single_numpy_pin_downgrades_python_312():
