@@ -107,7 +107,7 @@ jobs:
       - name: Build the reports section
         id: reports
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
-        uses: Living-Proof-Labs/verification-reports-action/site@46459736dad368d13f4794fe412fda8fa5d3bb79 # v6.2.5
+        uses: Living-Proof-Labs/verification-reports-action/site@eccf43c4320415819b999fa626e3d33b1253600f # v6.2.8
         with:
           runs-dir: artifacts/verification-report
           output-dir: artifacts/reports-site/reports
