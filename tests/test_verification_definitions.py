@@ -251,6 +251,16 @@ def test_locks_name_a_verifier_and_reporter_that_carry_facts_rows(id_):
     assert _version(releases["reporter"]["tag"]) >= FACTS_REPORTER
 
 
+# G1's live cards show capability-report#228 only from reporter 5.0.51 on (#181). A floor, so
+# a later reporter release moves the locks without touching this test.
+LIVE_CARD_REPORTER = (5, 0, 51)
+
+
+def test_locks_name_a_reporter_that_draws_the_live_cards(id_):
+    tag = _lock(id_)["releases"]["reporter"]["tag"]
+    assert _version(tag) >= LIVE_CARD_REPORTER, f"{id_}: reporter {tag} < v5.0.51"
+
+
 # The lock tool: every field it owns is checked, and a relock repairs it.
 
 
