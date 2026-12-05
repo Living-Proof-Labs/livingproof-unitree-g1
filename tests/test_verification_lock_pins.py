@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Every verification lock names the verifier and reporter the pinned Reports Action pins.
+"""Checks on the pinned Reports Action and the locks that the Action alone cannot make.
 
-The Action's plan job refuses a lock whose verifier tag does not peel to the commit the
-Action release pins ("capability-verifier: workflow pin mismatch", #142). Renovate bumps
-only the Action's `uses:` lines, so a bump left alone fails in the plan job, after the test
-matrix has already passed. These tests catch the mismatch in the test job instead:
+- Every Reports Action `uses:` line names one commit and one tag.
+- Each world-graded lock pins the Scenario evaluator that the pinned verifier itself requests.
 
-- each lock's `releases.verifier` and `releases.reporter` equal the ones in the Action's own
-  `tests/smoke/g1` lock at the pinned commit, and the verifier tag is the Action's
-  `VERIFIER_WORKFLOW_TAG` there.
+An exact-match check that each lock's verifier and reporter equal the Action's own smoke
+lock used to live here. It failed every Renovate Action bump until the locks were edited by
+hand (#157, #180), so it was removed (#181). The Action's plan job still refuses a lock
+whose verifier tag does not peel to the commit it pins.
 
 The remote half reads raw files at the pinned commit, so what it reads cannot change. It
 needs the network, so it runs only with LIVINGPROOF_NETWORK=1, like the pin comment check
@@ -32,14 +31,12 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 VERIFICATIONS = ROOT / "verifications"
 ACTION = "Living-Proof-Labs/verification-reports-action"
-ACTION_LOCK = "tests/smoke/g1/unitree-g1-stock-mujoco-hallway.lock.json"
 ACTION_FILES = (
     ".github/workflows/test.yml",
     ".github/workflows/manual.yml",
     ".github/workflows/reports.yml",
 )
 PIN = re.compile(rf"{re.escape(ACTION)}/\S+@([0-9a-f]{{40}}) # (v\d+\.\d+\.\d+)")
-VERIFIER_TAG = re.compile(r"^export const VERIFIER_WORKFLOW_TAG = '([^']+)';$", re.M)
 
 
 def the_action_pin(root: Path = ROOT) -> tuple[str, str]:
@@ -58,39 +55,10 @@ def locks() -> dict[str, dict]:
     }
 
 
-def mismatches(ours: dict[str, dict], action_lock: dict, verifier_tag: str) -> list[str]:
-    """One line per lock field that is not the pinned Action's."""
-    theirs = action_lock["releases"]
-    found = []
-    for name, lock in ours.items():
-        releases = lock["releases"]
-        for field in ("verifier", "reporter"):
-            if releases[field] != theirs[field]:
-                found.append(
-                    f"{name}: {field} {releases[field]} is not the Action's {theirs[field]}"
-                )
-        if releases["verifier"].get("tag") != verifier_tag:
-            found.append(
-                f"{name}: verifier tag {releases['verifier'].get('tag')} is not the Action's "
-                f"VERIFIER_WORKFLOW_TAG {verifier_tag}"
-            )
-    return found
-
-
 def _raw(sha: str, path: str) -> bytes:
     url = f"https://raw.githubusercontent.com/{ACTION}/{sha}/{path}"
     with urllib.request.urlopen(url, timeout=60) as response:
         return response.read()
-
-
-@pytest.mark.skipif(not os.environ.get("LIVINGPROOF_NETWORK"), reason="set LIVINGPROOF_NETWORK=1")
-def test_every_lock_names_the_pinned_actions_verifier_and_reporter():
-    sha, _tag = the_action_pin()
-    action_lock = json.loads(_raw(sha, ACTION_LOCK))
-    tags = VERIFIER_TAG.findall(_raw(sha, "src/definitions.mjs").decode("utf-8"))
-    assert len(tags) == 1, tags
-    assert len(locks()) == 4
-    assert mismatches(locks(), action_lock, tags[0]) == []
 
 
 def test_ci_runs_the_lock_check_with_the_network_and_a_skip_fails_it():
@@ -129,47 +97,8 @@ def test_ci_runs_every_network_test_in_this_file_not_one_named_test():
         )
     ]
     assert set(network) >= {
-        "test_every_lock_names_the_pinned_actions_verifier_and_reporter",
         "test_world_graded_locks_pin_the_scenario_evaluator_the_pinned_verifier_requests",
     }
-
-
-# The comparison itself, offline: the #142 case (Action v4.1.1, locks still on v3.1.5) and
-# its neighbours.
-RELEASES = {
-    "verifier": {"repository": "Living-Proof-Labs/capability-verifier", "tag": "v4.2.1"},
-    "reporter": {
-        "repository": "Living-Proof-Labs/livingproof-capability-report",
-        "tag": "v3.27.0",
-        "commit": "76b1a3ebe1aef3dff468ed620fb5032a9c25236e",
-    },
-}
-
-
-def _lock(**releases) -> dict:
-    return {"releases": {**json.loads(json.dumps(RELEASES)), **releases}}
-
-
-def test_locks_that_match_the_action_pass():
-    assert mismatches({"a.lock.json": _lock(), "b.lock.json": _lock()}, _lock(), "v4.2.1") == []
-
-
-@pytest.mark.parametrize(
-    ("releases", "verifier_tag"),
-    [
-        ({"verifier": {**RELEASES["verifier"], "tag": "v3.1.5"}}, "v4.2.1"),
-        ({}, "v4.2.2"),
-        ({"reporter": {**RELEASES["reporter"], "tag": "v3.17.0"}}, "v4.2.1"),
-        ({"reporter": {**RELEASES["reporter"], "commit": "5" * 40}}, "v4.2.1"),
-        ({"verifier": {**RELEASES["verifier"], "repository": "x/capability-verifier"}}, "v4.2.1"),
-    ],
-)
-def test_one_lock_that_disagrees_with_the_action_fails(releases, verifier_tag):
-    ours = {"a.lock.json": _lock(), "b.lock.json": _lock(**releases)}
-    found = mismatches(ours, _lock(), verifier_tag)
-    assert found and all(line.startswith(("a.lock.json", "b.lock.json")) for line in found)
-    if verifier_tag == "v4.2.1":
-        assert all(line.startswith("b.lock.json") for line in found)
 
 
 def test_reports_action_pins_that_disagree_fail(tmp_path):
