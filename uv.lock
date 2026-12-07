@@ -178,21 +178,26 @@ wheels = [
 
 [[package]]
 name = "livingproof-common"
-version = "1.0.0"
-source = { url = "https://github.com/Living-Proof-Labs/livingproof-common/releases/download/v1.0.0/livingproof_common-1.0.0-py3-none-any.whl" }
+version = "1.0.91"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/8c/2c/788061f233f71c6de694f09456dfe57aa496d2488daec3ab17ec6092acfd/livingproof_common-1.0.91.tar.gz", hash = "sha256:82a6fd64e734daea886166ec0e8dc3accb9b6f101abbbd5c2c477d01f7214e5e", size = 131607, upload-time = "2026-12-07T04:16:50.324Z" }
 wheels = [
-    { url = "https://github.com/Living-Proof-Labs/livingproof-common/releases/download/v1.0.0/livingproof_common-1.0.0-py3-none-any.whl", hash = "sha256:8b7795748b54eeb89610f3716245f45db48ac0474465a5abbf974e7075c1476c" },
+    { url = "https://files.pythonhosted.org/packages/bd/9a/707d192470ced1c4f1b403aa75ab01e54a151ae29a21699f885661842868/livingproof_common-1.0.91-py3-none-any.whl", hash = "sha256:a635abd7e5f4d213b4bbdac94e9ebaa4f5d03aec33a898b88e3f049a99f1168b", size = 10215, upload-time = "2026-12-07T04:16:49.352Z" },
 ]
 
 [[package]]
 name = "livingproof-scenario-parameters"
-version = "2.2.0"
-source = { git = "https://github.com/Living-Proof-Labs/robot-capability-specs?subdirectory=python&rev=v2.3.0#57317e617014a6df97bb7fba9d92a890af8d42e5" }
+version = "3.4.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/21/a8/59ce98727fc3b8043fcbb7236eedc71d622049dbf05a4c27b58ff1efb4a7/livingproof_scenario_parameters-3.4.2.tar.gz", hash = "sha256:a1f68012c1e286df7e57ef81df5e2cd83d38e017d021ec52c0541eab78e8dabe", size = 29741, upload-time = "2026-12-07T04:23:56.507Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d6/d2/5dbd0be6b52a1be5496bf088066f22b099e33c6d88c4d3d25799c3f3f612/livingproof_scenario_parameters-3.4.2-py3-none-any.whl", hash = "sha256:a7cbac28a650ccbf26d6b7c0ed1d4f59e1d210e1b0741c168c6057b2d4cb713f", size = 45941, upload-time = "2026-12-07T04:23:55.053Z" },
+]
 
 [[package]]
 name = "livingproof-sim-mujoco"
-version = "3.9.33"
-source = { git = "https://github.com/Living-Proof-Labs/livingproof-sim-mujoco.git?tag=v3.9.33#75512db0253f8f52f5740771c22e2876ecb142b2" }
+version = "3.10.36"
+source = { git = "https://github.com/Living-Proof-Labs/livingproof-sim-mujoco.git?tag=v3.10.36#035e23a200733a2aa4576bd018d1db729683368d" }
 dependencies = [
     { name = "jsonschema" },
     { name = "livingproof-common" },
@@ -239,7 +244,7 @@ dev = [
 requires-dist = [
     { name = "imageio", extras = ["ffmpeg"], specifier = ">=2.38.2" },
     { name = "jsonschema", specifier = ">=4.26.0" },
-    { name = "livingproof-sim-mujoco", extras = ["media", "torch"], git = "https://github.com/Living-Proof-Labs/livingproof-sim-mujoco.git?tag=v3.9.33" },
+    { name = "livingproof-sim-mujoco", extras = ["media", "torch"], git = "https://github.com/Living-Proof-Labs/livingproof-sim-mujoco.git?tag=v3.10.36" },
     { name = "mujoco", specifier = ">=3.17.0" },
     { name = "numpy", marker = "python_full_version < '3.12'", specifier = ">=2.4.6" },
     { name = "numpy", marker = "python_full_version >= '3.12'", specifier = ">=2.5.4" },
