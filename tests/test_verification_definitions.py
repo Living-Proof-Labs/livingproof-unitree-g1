@@ -251,6 +251,16 @@ def test_locks_name_a_verifier_and_reporter_that_carry_facts_rows(id_):
     assert _version(releases["reporter"]["tag"]) >= FACTS_REPORTER
 
 
+# G1's live cards show capability-report#228 only from reporter 5.0.51 on (#181). A floor, so
+# a later reporter release moves the locks without touching this test.
+LIVE_CARD_REPORTER = (5, 0, 51)
+
+
+def test_locks_name_a_reporter_that_draws_the_live_cards(id_):
+    tag = _lock(id_)["releases"]["reporter"]["tag"]
+    assert _version(tag) >= LIVE_CARD_REPORTER, f"{id_}: reporter {tag} < v5.0.51"
+
+
 # The lock tool: every field it owns is checked, and a relock repairs it.
 
 
@@ -346,25 +356,8 @@ def test_lock_tool_refuses_a_ref_that_is_not_a_tag_here(tmp_path):
 # itself (second run: "the verifier requests ...@v1.5.3, not the locked ...@v1.6.0"). So the
 # pin is the verifier's own Scenario evaluator, not the evaluators.yml line. A walk-hallway
 # definition runs the evaluator from the evaluators.yml line and needs no lock entry.
-# Verifier v4.2.1 (the one Reports Action v4.1.1 pins, #142) still requests v1.5.3 at
-# ca9d337 in its pyproject.toml and uv.lock; a verifier bump must change both together.
-VERIFIER = "v4.2.1"
-VERIFIER_SCENARIO_EVALUATOR = {
-    "repository": "Living-Proof-Labs/livingproof-evaluator-scenario",
-    "tag": "v1.5.3",
-    "commit": "ca9d337a771269d07feec94c99f199bef7fca808",
-}
-
-
-def test_world_graded_locks_carry_the_scenario_evaluator_the_verifier_requests():
-    for id_ in ARCHIVED:
-        lock = _lock(id_)
-        if lock["procedure"] != "scenario":
-            continue
-        assert lock["releases"]["verifier"]["tag"] == VERIFIER, id_
-        assert lock["evaluators"] == {
-            "livingproof-evaluator-scenario": VERIFIER_SCENARIO_EVALUATOR
-        }, id_
+# test_verification_lock_pins.py compares that pin with the verifier's own uv.lock at the
+# commit the pinned Action runs, so no release is hard-coded here.
 
 
 def test_walk_hallway_locks_leave_the_evaluators_to_evaluators_yml():

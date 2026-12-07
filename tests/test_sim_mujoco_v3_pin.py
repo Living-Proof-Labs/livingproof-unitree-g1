@@ -35,6 +35,18 @@ def test_pyproject_lock_and_installed_release_agree_on_a_v3_tag():
     assert importlib.metadata.version("livingproof-sim-mujoco") == tag[1:]
 
 
+def test_published_requirement_carries_a_floor_at_or_below_the_tagged_release():
+    """#174: the wheel names a sim-mujoco floor, which the git tag the tests use satisfies."""
+    from packaging.requirements import Requirement
+    from packaging.version import Version
+
+    dependencies = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"]
+    (req,) = [r for d in dependencies if (r := Requirement(d)).name == "livingproof-sim-mujoco"]
+    (spec,) = req.specifier
+    assert spec.operator == ">=", req
+    assert Version(spec.version) <= Version(_source_tag()[1:])
+
+
 def _run(*args):
     return subprocess.run(
         [sys.executable, "-m", *args], capture_output=True, text=True, timeout=120, cwd=ROOT
