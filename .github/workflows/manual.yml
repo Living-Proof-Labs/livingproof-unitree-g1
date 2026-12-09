@@ -115,6 +115,10 @@ jobs:
           site-url: https://docs.livingprooflabs.com/livingproof-unitree-g1/
           reset-history: ${{ steps.reset-history.outputs.allowed || 'false' }}
           upload-artifact: 'false'
+      - name: Stage shared docs theme
+        uses: Living-Proof-Labs/living-proof-labs.github.io@67d26fa686d69dc5b726962b364dcdfc776836ed # v1.1.0
+        with:
+          destination: artifacts/manual/brand.css
       - name: Build and check manual
         run: |
           export PATH="$PWD/.cache/docs-venv/bin:$PATH"
