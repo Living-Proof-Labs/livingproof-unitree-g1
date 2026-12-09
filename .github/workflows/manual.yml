@@ -118,12 +118,13 @@ jobs:
       - name: Stage shared docs theme
         uses: Living-Proof-Labs/living-proof-labs.github.io@67d26fa686d69dc5b726962b364dcdfc776836ed # v1.1.0
         with:
-          destination: artifacts/manual/brand.css
+          destination: ${{ runner.temp }}/brand.css
       - name: Build and check manual
         run: |
           export PATH="$PWD/.cache/docs-venv/bin:$PATH"
           python tools/docs/build.py
         env:
+          DOCS_BRAND_CSS: ${{ runner.temp }}/brand.css
           RELEASE_METADATA: ${{ runner.temp }}/unitree-release.json
           REPORTS_DIR: ${{ steps.reports.outputs.reports-dir }}
       - name: Verify tested served bytes and attempt
