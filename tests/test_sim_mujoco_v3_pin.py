@@ -42,9 +42,11 @@ def test_published_requirement_carries_a_floor_at_or_below_the_tagged_release():
 
     dependencies = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"]
     (req,) = [r for d in dependencies if (r := Requirement(d)).name == "livingproof-sim-mujoco"]
-    (spec,) = req.specifier
-    assert spec.operator == ">=", req
-    assert Version(spec.version) <= Version(_source_tag()[1:])
+    specs = {spec.operator: spec.version for spec in req.specifier}
+    assert set(specs) == {">=", "<"}, req
+    assert Version(specs[">="]) <= Version(_source_tag()[1:])
+    # The <4 cap keeps v4, which drops the robot, media and torch code (sim-mujoco #380), out.
+    assert specs["<"] == "4", req
 
 
 def _run(*args):
