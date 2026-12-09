@@ -92,6 +92,19 @@ for rel in {Path(*Path(group["dest"]).parts[:2]) for group in groups}:
 verified = pins.fetch(runtime)
 assert len(verified) == sum(len(group["files"]) for group in groups)
 assert ROBOT.robot()["id"] == "unitree-g1"
+from livingproof_robot import ControllableRobot, Robot, available_robots, load_robot
+
+assert "g1" in available_robots()
+g1 = load_robot("g1")
+assert isinstance(g1, Robot) and isinstance(g1, ControllableRobot)
+g1_model = g1.model()
+assert Path(g1_model.path).is_file() and g1_model.sha256 == pins.sha256(Path(g1_model.path))
+assert Path(g1_model.path).is_relative_to(runtime)
+assert set(g1.control({"sensors": {"local_linvel_pelvis": [0.0] * 3, "gyro_pelvis": [0.0] * 3,
+                                   "orientation_pelvis": [1.0, 0.0, 0.0, 0.0]},
+                       "joints": {n: {"position": 0.0, "velocity": 0.0} for n in g1_model.actuators}},
+                      {})) == set(g1_model.actuators)
+print("Installed G1 resolved as load_robot('g1') and returned targets for every actuator.")
 configurations = json.loads((runtime / "manifest.json").read_text())["configurations"]
 assert {entry["name"] for entry in configurations} == {"stock", "playground"}
 for entry in configurations:

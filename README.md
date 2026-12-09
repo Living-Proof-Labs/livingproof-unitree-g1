@@ -30,6 +30,14 @@ The robot model is the Playground G1 MJCF (Apache-2.0) with menagerie `unitree_g
 
 Both configurations use the same in-step PD. Every 0.002 s physics step runs `mj_step1`, writes `kp (q* - q) - kd dq` from the current state into motor actuators, then runs `mj_step2`. This is the fix from [unitree-foxglove-sdk](https://github.com/Living-Proof-Labs/unitree-foxglove-sdk) (`MotorFirmwareBridge`). With the Playground gains, a test shows it reproduces the MJCF `<position>` actuators to 1e-6. The runner is `OnnxPolicy` in livingproof-sim-mujoco.
 
+## The `g1` robot provider
+
+The package registers `g1` under the `livingproof.robots` entry point, so `livingproof_robot.load_robot("g1")` returns a `lpl_g1.robot.G1Robot`. It is a `Robot` and a `ControllableRobot` ([livingproof-robot](https://github.com/Living-Proof-Labs/livingproof-robot) 1.3.0 or later, which needs Python 3.12) for the `playground` configuration, and it knows nothing about any simulator:
+
+- `model()` describes the pinned Playground MJCF for a simulator to spawn: the file's path in the prepared runtime directory and its `pins.json` sha256, the base body `pelvis`, the `knees_bent` keyframe, the 29 actuator names, the control period 0.02 s and the model sensors the policy reads (`local_linvel_pelvis`, `gyro_pelvis` and `orientation_pelvis`, a `framequat` of the pelvis IMU from which the gravity vector is computed). The model file exists after `python -m lpl_g1.runtime <new directory> --fetch`.
+- `control(sensors, command)` runs the pinned `g1_policy.onnx` from plain numbers and returns position targets keyed by actuator name. `sensors` is the simulator's step observation: `sensors["sensors"][name]` is a list of floats and `sensors["joints"][name]` is `{"position", "velocity"}`. `command["velocity_command"]` is `[vx, vy, yaw rate]` and defaults to zero. Importing `lpl_g1.robot` loads no `mujoco`, `torch`, `livingproof_sim` or `livingproof_sim_mujoco`.
+- `src/lpl_g1/policy.py` and `src/lpl_g1/pins.py` are the policy runner and the pin fetcher recovered from livingproof-sim-mujoco at `124a030`; `src/lpl_g1/controller.py` configures the runner from `configurations/playground.json`. The MuJoCo adapter, the reference check and the tests above still use livingproof-sim-mujoco until they move off it.
+
 ## Tasks
 
 For a wheel or source-archive installation, prepare a **new**, writable directory for
