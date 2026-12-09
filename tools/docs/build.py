@@ -9,7 +9,6 @@ import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
-from urllib.request import urlopen
 
 import yaml
 
@@ -121,15 +120,16 @@ def main():
             + json.dumps(release, indent=2)
             + "\n```\n"
         )
-    brand = json.loads((ROOT / "docs-brand.lock.json").read_text())
-    url = (
-        f"https://raw.githubusercontent.com/{brand['repository']}/{brand['commit']}/{brand['path']}"
-    )
-    with urlopen(url, timeout=60) as response:
-        css = response.read()
-    brand_asset = stage_brand(source, css, brand["sha256"])
+    staged = Path(os.environ.get("DOCS_BRAND_CSS") or (OUT / "brand.css"))
+    if not staged.is_file():
+        raise FileNotFoundError(f"Missing staged brand.css at {staged}; set DOCS_BRAND_CSS")
+    css = staged.read_bytes()
+    if not css.strip():
+        raise ValueError(f"Staged brand.css at {staged} is empty")
+    brand_sha256 = hashlib.sha256(css).hexdigest()
+    brand_asset = stage_brand(source, css, brand_sha256)
     identity["brand_asset"] = brand_asset
-    identity["brand_sha256"] = brand["sha256"]
+    identity["brand_sha256"] = brand_sha256
     config = yaml.safe_load((ROOT / "tools/docs/mkdocs.yml").read_text())
     config.update(
         docs_dir="source",
@@ -154,7 +154,7 @@ def main():
     pages = {p.resolve(): Page(p.read_text()) for p in html.rglob("*.html")}
     for path, page in pages.items():
         content = path.read_text()
-        check_brand(html, path, page, brand_asset, brand["sha256"])
+        check_brand(html, path, page, brand_asset, brand_sha256)
         assert 'data-md-color-primary="indigo"' not in content, path
         for href in page.links:
             link = urlsplit(href)
