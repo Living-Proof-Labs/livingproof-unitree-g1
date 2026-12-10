@@ -1,7 +1,15 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": "Use the released organization preset while preserving Python project dependency coverage.",
-  "extends": ["github>Living-Proof-Labs/collaboration-guidelines:renovate-batching/leaves#v10.0.1"],
+  "extends": ["github>Living-Proof-Labs/collaboration-guidelines:renovate-batching/leaves#v10.0.10"],
   "enabledManagers": ["renovate-config", "github-actions", "dockerfile", "docker-compose", "npm", "pip-compile", "custom.regex", "pep621"],
-  "packageRules": []
+  "packageRules": [
+    {
+      "description": ["Keep the legacy Guidelines release workflow and draft publisher on 9.21.x until this workflow migrates to Release Action; Guidelines v9.22.0 removed semantic-release.yml."],
+      "matchManagers": ["github-actions"],
+      "matchFileNames": [".github/workflows/release.yml"],
+      "matchPackageNames": ["Living-Proof-Labs/collaboration-guidelines"],
+      "allowedVersions": "<9.22.0"
+    }
+  ]
 }
