@@ -193,20 +193,20 @@ wheels = [
 
 [[package]]
 name = "livingproof-robot"
-version = "1.3.0"
+version = "1.4.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/14/b8/b5cf72cb52b44c2f81457edb79ea4818c1557b8d2d38da6c14fd24175eca/livingproof_robot-1.3.0.tar.gz", hash = "sha256:8fd5f55c2de4f09d5526e282f1aeacdeec3a18e99d894826f3a662bb9f691d4a", size = 46887, upload-time = "2026-12-09T07:49:02.721Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/94/84/df2cec146d5d197002432edbc6ce1a75da04239d28e496f714773869b4c8/livingproof_robot-1.4.2.tar.gz", hash = "sha256:f6bbe6d574a0908f496466300a64ffab299e64df3b76a023ae94050b8e2d5f46", size = 48048, upload-time = "2026-12-09T23:44:30.46Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bd/9a/11376006939a9b3288d99f237aa2ec2a70460c987bb4b010501465db7a2d/livingproof_robot-1.3.0-py3-none-any.whl", hash = "sha256:04598c731833694576f167fda0efcb4ebf2645173e02af70210bc763a961a09f", size = 10626, upload-time = "2026-12-09T07:49:01.624Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/63/222a48d34e974f96f30bdf23e0d6793cf4f76ecfa0967f46abce4c5c0a24/livingproof_robot-1.4.2-py3-none-any.whl", hash = "sha256:0ac0ad7ed78c5077be785b74a100a0a3ee3de76823fcec922dea3ec0d68a637b", size = 10623, upload-time = "2026-12-09T23:44:29.438Z" },
 ]
 
 [[package]]
 name = "livingproof-scenario-parameters"
-version = "2.2.0"
-source = { git = "https://github.com/Living-Proof-Labs/robot-capability-specs?subdirectory=python&tag=v2.3.0#57317e617014a6df97bb7fba9d92a890af8d42e5" }
+version = "3.5.9"
+source = { git = "https://github.com/Living-Proof-Labs/robot-capability-specs?subdirectory=python&tag=v3.5.9#dab55620383d5f7414021a0cda78db60a59a9b30" }
 
 [[package]]
 name = "livingproof-sim"
@@ -271,7 +271,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "livingproof-scenario-parameters", git = "https://github.com/Living-Proof-Labs/robot-capability-specs?subdirectory=python&tag=v2.3.0" },
+    { name = "livingproof-scenario-parameters", git = "https://github.com/Living-Proof-Labs/robot-capability-specs?subdirectory=python&tag=v3.5.9" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "ruff", specifier = ">=0.14.2" },
 ]

@@ -68,7 +68,7 @@ jobs:
       - name: Test release identity and served bytes
         run: python -m unittest discover -s tools/docs -p "test_*.py"
       - name: Stage shared docs theme
-        uses: Living-Proof-Labs/living-proof-labs.github.io@67d26fa686d69dc5b726962b364dcdfc776836ed # v1.1.0
+        uses: Living-Proof-Labs/living-proof-labs.github.io@64040a8e86a338823f626e54cee58e459a773a42 # v1.2.2
         with:
           destination: ${{ runner.temp }}/brand.css
       - name: Build and check manual

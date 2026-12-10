@@ -42,7 +42,7 @@ jobs:
           persist-credentials: false
       - name: Authenticate and stage both original immutable distributions
         id: stage
-        uses: Living-Proof-Labs/pypi-action/.github/actions/split-pypi-proof@2e11004b7e79467652280d9f513fed8a787d906a # v1.0.0
+        uses: Living-Proof-Labs/pypi-action/.github/actions/split-pypi-proof@308f1e5f4990069a4646dcc663a07b7f84f59241 # v1.3.0
         with:
           mode: stage
           distribution: livingproof-unitree-g1
@@ -76,7 +76,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/release-src" "$SOURCE_SHA"
           bash "$RUNNER_TEMP/release-src/tools/check_distributions_container.sh" verify "$GITHUB_WORKSPACE/pypi-dist" "${TAG#v}"
       - name: Compare the tested bytes to the pre-smoke seal
-        uses: Living-Proof-Labs/pypi-action/.github/actions/verify-pypi@2e11004b7e79467652280d9f513fed8a787d906a # v1.0.0
+        uses: Living-Proof-Labs/pypi-action/.github/actions/verify-pypi@308f1e5f4990069a4646dcc663a07b7f84f59241 # v1.3.0
         with:
           checksums: ${{ steps.receipt.outputs.checksums }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -107,7 +107,7 @@ jobs:
           path: pypi-dist/
           merge-multiple: true
       - name: Recheck the original bytes after transfer
-        uses: Living-Proof-Labs/pypi-action/.github/actions/verify-pypi@2e11004b7e79467652280d9f513fed8a787d906a # v1.0.0
+        uses: Living-Proof-Labs/pypi-action/.github/actions/verify-pypi@308f1e5f4990069a4646dcc663a07b7f84f59241 # v1.3.0
         with:
           checksums: ${{ needs.prepare.outputs.checksums }}
       - name: Publish through the registered Trusted Publisher
