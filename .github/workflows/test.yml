@@ -119,19 +119,42 @@ jobs:
     # only by its registered name. No simulator is passed: livingproof-sim-mujoco does not register
     # one under livingproof.sims yet (livingproof-sim-mujoco#382), so the run drives the robot with
     # no simulator. The job passes when a run is recorded, whatever its verdict.
+    # The host runs the actions and the image runs the livingproof command: a container job leaves
+    # github.action_path on the host, so verify-action cannot start in one.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    container:
-      image: ghcr.io/living-proof-labs/livingproof:4.8.7@sha256:b0b6b8cd9f72e0fb0fc1375bf2c764ddd88a853d4e7f2cbfb03086578d479ac2
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Install this package into the image
-        # The image carries the verifier, the evaluators and the simulator packages. Only the
-        # robot package is added, so the image's own packages are not replaced.
-        run: pip install --no-deps .
+          fetch-depth: 0  # release tags, for the package version
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.16'
+      - name: Build the G1 wheel
+        run: python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/g1-wheel" .
+      # The pinned image already carries the verifier, the evaluators and the simulator packages.
+      # Only the robot package is added on top, so none of the image's packages are replaced.
+      - name: Add the G1 robot to the pinned Living Proof image
+        id: image
+        env:
+          BASE_IMAGE: ghcr.io/living-proof-labs/livingproof:4.8.7@sha256:b0b6b8cd9f72e0fb0fc1375bf2c764ddd88a853d4e7f2cbfb03086578d479ac2
+          IMAGE: livingproof-g1-verify:${{ github.sha }}
+        run: |
+          set -euo pipefail
+          {
+            echo "FROM $BASE_IMAGE"
+            echo "COPY *.whl /tmp/g1/"
+            echo "RUN pip install --no-deps --no-index /tmp/g1/*.whl && rm -rf /tmp/g1"
+          } > "$RUNNER_TEMP/g1-wheel/Dockerfile"
+          docker build --tag "$IMAGE" "$RUNNER_TEMP/g1-wheel"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+      - name: Put the image command first on PATH
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@eb4f41d1b6e7eb2aff9db02deff67074a69342d4 # v4.8.7
+        with:
+          step: setup-shim
+          image: ${{ steps.image.outputs.image }}
       - name: Run verify-action with the g1 robot
         id: verify
         uses: Living-Proof-Labs/verify-action@1de127650a7ee23862e70c6fd5cdda26628f0601 # v1.3.0

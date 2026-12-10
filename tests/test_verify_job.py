@@ -49,10 +49,24 @@ def test_verify_action_is_pinned_by_full_sha_with_a_version_comment():
 
 
 def test_the_job_runs_in_the_pinned_image_by_index_digest():
-    image = JOB["container"]["image"]
+    base = _step("Add the G1 robot to the pinned")["env"]["BASE_IMAGE"]
     assert re.fullmatch(
-        r"ghcr\.io/living-proof-labs/livingproof:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", image
+        r"ghcr\.io/living-proof-labs/livingproof:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", base
     )
+    assert "container" not in JOB  # verify-action cannot start in a container job
+    # The robot is added on top of the image. The image's own packages are not replaced.
+    assert "pip install --no-deps --no-index" in _step("Add the G1 robot to the pinned")["run"]
+
+
+def test_the_image_command_comes_from_the_pinned_shim_before_verify_action_runs():
+    shim = _step("Put the image command first on PATH")
+    assert re.fullmatch(
+        r"Living-Proof-Labs/livingproof/\.github/actions/system-test@[0-9a-f]{40}", shim["uses"]
+    )
+    assert re.search(rf"uses: {re.escape(shim['uses'])} # v\d+\.\d+\.\d+$", TEXT, re.M)
+    assert shim["with"]["step"] == "setup-shim"
+    assert shim["with"]["image"] == "${{ steps.image.outputs.image }}"
+    assert STEPS.index(shim) < STEPS.index(_verify_step())
 
 
 def test_the_robot_is_g1_and_nothing_is_mocked():
