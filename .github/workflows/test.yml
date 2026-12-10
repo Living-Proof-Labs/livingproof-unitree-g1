@@ -112,20 +112,81 @@ jobs:
           evaluators: evaluators.yml
           restore-history: 'false'
           site-url: https://docs.livingprooflabs.com/livingproof-unitree-g1/
+  verify:
+    name: Verify the G1 robot
+    # Records one verifier run of the g1 robot (livingproof.robots, PR 200) through verify-action in
+    # the pinned Living Proof image and uploads the results folder. The verifier reaches the robot
+    # only by its registered name. No simulator is passed: livingproof-sim-mujoco does not register
+    # one under livingproof.sims yet (livingproof-sim-mujoco#382), so the run drives the robot with
+    # no simulator. The job passes when a run is recorded, whatever its verdict.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/living-proof-labs/livingproof:4.8.7@sha256:b0b6b8cd9f72e0fb0fc1375bf2c764ddd88a853d4e7f2cbfb03086578d479ac2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install this package into the image
+        # The image carries the verifier, the evaluators and the simulator packages. Only the
+        # robot package is added, so the image's own packages are not replaced.
+        run: pip install --no-deps .
+      - name: Run verify-action with the g1 robot
+        id: verify
+        uses: Living-Proof-Labs/verify-action@1de127650a7ee23862e70c6fd5cdda26628f0601 # v1.3.0
+        with:
+          config: verifier/verifier.json
+          output: ${{ runner.temp }}/g1-verify-results
+          robot: g1
+      - name: Upload the results folder
+        id: upload
+        if: always() && steps.verify.outputs.run_id != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: g1-verify-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/g1-verify-results
+          if-no-files-found: error
+          retention-days: 14
+      - name: Require a recorded run
+        env:
+          RUN_ID: ${{ steps.verify.outputs.run_id }}
+          RUN_JSON: ${{ steps.verify.outputs.run_json }}
+          VERDICT: ${{ steps.verify.outputs.verdict }}
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          set -eu
+          if [ -z "$RUN_ID" ] || [ -z "$RUN_JSON" ] || [ ! -s "$RUN_JSON" ]; then
+            echo "No recorded run: run_id='$RUN_ID' run_json='$RUN_JSON'" >&2
+            exit 1
+          fi
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### G1 verification run"
+              echo
+              echo "- Robot: g1 (livingproof.robots)"
+              echo "- Simulator: none (sim is unset; mujoco is not registered under livingproof.sims)"
+              echo "- Run id: $RUN_ID"
+              echo "- Verdict: $VERDICT (a recorded verdict is a result, not a gate)"
+              echo "- Results artifact: ${ARTIFACT_URL:-not uploaded}"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
   verification-gate:
     name: Robot verification gate
     if: always()
-    needs: [test, report, reports-site]
+    needs: [test, report, reports-site, verify]
     runs-on: ubuntu-24.04
     steps:
-      - name: Require the complete test matrix, a written report and a publishable section
+      - name: Require the complete test matrix, a written report, a publishable section and a recorded G1 run
         env:
           EVENT_NAME: ${{ github.event_name }}
           TEST_RESULT: ${{ needs.test.result }}
           REPORT_RESULT: ${{ needs.report.result }}
           SITE_RESULT: ${{ needs.reports-site.result }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
         run: |
           test "$TEST_RESULT" = success
+          test "$VERIFY_RESULT" = success
           if [ "$EVENT_NAME" = push ]; then
             test "$REPORT_RESULT" = skipped && test "$SITE_RESULT" = skipped
           else
