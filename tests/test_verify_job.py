@@ -3,9 +3,9 @@
 
 The job runs verify-action with the registered ``g1`` robot and the ``mujoco`` simulator,
 pinned by full SHA, uploads the results folder and gates on a recorded run, not on its
-verdict. The trial names a world document. It never needs more than ``contents: read`` and
-``actions: read``, never uses a mock robot or simulator or the archived action, and has no
-report step.
+verdict. The trial names a world document and a duration, so the robot and the simulator
+step together. It never needs more than ``contents: read`` and ``actions: read``, never
+uses a mock robot or simulator or the archived action, and has no report step.
 """
 
 import json
@@ -167,6 +167,17 @@ def test_removing_the_world_document_fails_this_guard():
         assert world["id"] == spec["id"]
     if "version" in world:
         assert world["version"] == spec["content_version"]
+
+
+def test_removing_the_trial_duration_fails_this_guard():
+    """A duration makes verifier 11.6 run the robot and the simulator in one loop.
+
+    Removing it leaves the open loop, which records the simulator's probe.
+    """
+    config_path = ROOT / _verify_step()["with"]["config"]
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    duration = config["trial"]["duration_s"]
+    assert type(duration) in (int, float) and duration > 0
 
 
 def _run_recorded_run_check(tmp_path, run_id, run_json, verdict):

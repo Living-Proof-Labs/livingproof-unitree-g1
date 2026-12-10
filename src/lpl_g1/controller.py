@@ -11,8 +11,11 @@ joint order and target clamps. The default pose is the Playground ``knees_bent``
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
+import tempfile
+from xml.sax.saxutils import quoteattr
 
 from lpl_g1 import ROOT, RUNTIME_ROOT_ENV
 from lpl_g1.pins import load_pins, local, sha256
@@ -32,8 +35,12 @@ GYRO_SENSOR = "gyro_pelvis"
 ORIENTATION_SENSOR = "orientation_pelvis"
 SENSORS = (LINVEL_SENSOR, GYRO_SENSOR, ORIENTATION_SENSOR)
 
-# qpos[7:] of the Playground ``knees_bent`` keyframe (scene_mjx_feetonly_flat_terrain.xml),
-# in joint (= actuator) order: legs, waist, left arm, right arm.
+# Free-joint pose (x, y, z, quaternion) of the Playground ``knees_bent`` keyframe.
+# The keyframe is defined in scene_mjx_feetonly_flat_terrain.xml. The robot MJCF it
+# includes has none, so the model description adds this pose in front of the joint angles.
+KNEES_BENT_FREE = (0.0, 0.0, 0.755, 1.0, 0.0, 0.0, 0.0)
+
+# qpos[7:] of that keyframe, in joint (= actuator) order: legs, waist, left arm, right arm.
 KNEES_BENT_POSE = (
     -0.312, 0.0, 0.0, 0.669, -0.363, 0.0,
     -0.312, 0.0, 0.0, 0.669, -0.363, 0.0,
@@ -83,6 +90,42 @@ def spec(root: Path = ROOT) -> PolicySpec:
 
 def control_dt_s(root: Path = ROOT) -> float:
     return float(configuration(root)["settings"]["ctrl_dt_s"])
+
+
+def _numbers(values) -> str:
+    return " ".join(format(float(value), ".12g") for value in values)
+
+
+def described_model(root: Path = ROOT) -> tuple[Path, str]:
+    """The MJCF a simulator loads: the pinned robot file plus the ``knees_bent`` keyframe.
+
+    The pinned ``g1_mjx_feetonly.xml`` has no keyframes. Playground defines ``knees_bent``
+    on the scene that includes that file. This description includes the pinned file and
+    adds the keyframe. A simulator that loads the returned path finds the keyframe the
+    model names. The robot file is not copied, and it does not have to be on disk yet:
+    ``model()`` describes where the prepared runtime will place it.
+    """
+    robot_xml, _digest = pinned(MODEL, root)
+    qpos = _numbers((*KNEES_BENT_FREE, *KNEES_BENT_POSE))
+    ctrl = _numbers(KNEES_BENT_POSE)
+    body = (
+        '<mujoco model="g1">\n'
+        f"  <include file={quoteattr(robot_xml.resolve().as_posix())}/>\n"
+        "  <keyframe>\n"
+        f"    <key name={quoteattr(KEYFRAME)} qpos={quoteattr(qpos)} ctrl={quoteattr(ctrl)}/>\n"
+        "  </keyframe>\n"
+        "</mujoco>\n"
+    )
+    raw = body.encode("utf-8")
+    digest = hashlib.sha256(raw).hexdigest()
+    directory = Path(tempfile.gettempdir()) / "livingproof-unitree-g1"
+    directory.mkdir(parents=True, exist_ok=True)
+    dest = directory / f"{digest}.xml"
+    if not dest.is_file() or sha256(dest) != digest:
+        temporary = dest.with_suffix(".xml.tmp")
+        temporary.write_bytes(raw)
+        temporary.replace(dest)
+    return dest, digest
 
 
 def runner(root: Path = ROOT) -> PolicyRunner:

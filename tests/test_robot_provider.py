@@ -27,7 +27,7 @@ from livingproof_robot import (
 )
 
 from lpl_g1 import ROOT, controller
-from lpl_g1.pins import load_pins, sha256
+from lpl_g1.pins import sha256
 from lpl_g1.robot import G1Robot, make_robot
 from lpl_g1.scene import build
 
@@ -126,15 +126,17 @@ def test_the_distribution_proof_loads_g1_from_the_installed_wheel():
 # --- AC2: the model description matches the pinned files ----------------------------------
 
 
-def test_model_sha256_is_the_pins_digest_of_the_file_at_its_path():
+def test_model_sha256_is_the_digest_of_the_file_the_simulator_loads():
+    """The loaded file includes the pinned robot MJCF and hashes to the digest it names."""
     model = G1Robot().model()
     assert isinstance(model, RobotModel)
-    pinned = load_pins(ROOT)["groups"]["playground"]["files"][controller.MODEL]["sha256"]
-    assert model.sha256 == pinned
     path = Path(model.path)
-    assert path.is_file() and path.name == "g1_mjx_feetonly.xml"
-    assert path.is_relative_to(ROOT)
+    assert path.is_file()
     assert sha256(path) == model.sha256
+    robot_xml, pinned = controller.pinned(controller.MODEL)
+    assert robot_xml.name == "g1_mjx_feetonly.xml"
+    assert sha256(robot_xml) == pinned
+    assert robot_xml.resolve().as_posix() in path.read_text(encoding="utf-8")
 
 
 def test_model_fields_describe_the_playground_g1():
@@ -165,6 +167,34 @@ def test_default_pose_is_the_knees_bent_keyframe_of_the_pinned_scene():
     compiled = mujoco.MjModel.from_xml_path(str(scene_path))
     key = compiled.key(controller.KEYFRAME).id
     assert np.array_equal(compiled.key_qpos[key][7:], controller.KNEES_BENT_POSE)
+    assert np.array_equal(compiled.key_qpos[key][:7], controller.KNEES_BENT_FREE)
+
+
+def test_the_named_keyframe_is_in_the_model_the_simulator_loads():
+    """A simulator loads ``model().path`` and must find the keyframe that model names.
+
+    The load is the simulator's: read the file, attach it into a world, compile.
+    The pinned robot file has no keyframes, so pointing the model at that file fails.
+    """
+    described = G1Robot().model()
+    assert described.keyframe
+    child = mujoco.MjSpec.from_file(described.path)
+    world = mujoco.MjSpec.from_string(
+        '<mujoco><worldbody><geom name="floor" type="plane" size="0 0 1"/></worldbody></mujoco>'
+    )
+    frame = world.worldbody.add_frame(pos=[0.0, 0.0, 0.0], quat=[1.0, 0.0, 0.0, 0.0])
+    world.attach(child, frame=frame, prefix="")
+    compiled = world.compile()
+    key_id = mujoco.mj_name2id(compiled, mujoco.mjtObj.mjOBJ_KEY, described.keyframe)
+    assert key_id >= 0
+    assert mujoco.mj_name2id(compiled, mujoco.mjtObj.mjOBJ_BODY, "probe") < 0
+    assert mujoco.mj_name2id(compiled, mujoco.mjtObj.mjOBJ_BODY, described.base_body) >= 0
+    for name in described.actuators:
+        assert mujoco.mj_name2id(compiled, mujoco.mjtObj.mjOBJ_ACTUATOR, name) >= 0
+    scene_path, _ = controller.pinned(SCENE_FILE)
+    scene = mujoco.MjModel.from_xml_path(str(scene_path))
+    scene_key = scene.key(described.keyframe).id
+    assert np.allclose(compiled.key_qpos[key_id], scene.key_qpos[scene_key])
 
 
 def test_the_policy_joints_are_the_actuators_and_the_clamps_come_from_the_profile():
