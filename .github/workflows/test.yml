@@ -52,11 +52,13 @@ jobs:
         run: bash tools/check_distributions.sh build "$RUNNER_TEMP/g1-candidate"
   verify:
     name: Verify the G1 robot
-    # Records one verifier run of the g1 robot (livingproof.robots, PR 200) through verify-action in
-    # the pinned Living Proof image and uploads the results folder. The verifier reaches the robot
-    # only by its registered name. No simulator is passed: livingproof-sim-mujoco does not register
-    # one under livingproof.sims yet (livingproof-sim-mujoco#382), so the run drives the robot with
-    # no simulator. The job passes when a run is recorded, whatever its verdict.
+    # Records one verifier run of the g1 robot (livingproof.robots) in MuJoCo through verify-action
+    # and uploads the results folder. The verifier reaches the robot and the simulator only by their
+    # registered names. The trial's world document lives in the verifier config this job passes; the
+    # robot package does not import a simulator. The pinned image locks verifier 11.5.0, which is
+    # before a world document, so the job image installs a released verifier at or above 11.6.0 and
+    # leaves the image's robot and simulator packages as they are. The job passes when a run is
+    # recorded, whatever its verdict.
     # The host runs the actions and the image runs the livingproof command: a container job leaves
     # github.action_path on the host, so verify-action cannot start in one.
     runs-on: ubuntu-24.04
@@ -72,24 +74,28 @@ jobs:
           python-version: '3.12.16'
       - name: Build the G1 wheel
         run: python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/g1-wheel" .
-      # The pinned image already carries the verifier, the evaluators and the simulator packages.
-      # Only the robot package is added on top, so none of the image's packages are replaced.
+      # The robot wheel is added on top and does not replace the image's dependencies. The image
+      # locks verifier 11.5.0, so a released verifier at or above 11.6.0 is installed into this
+      # job image. Robot and simulator packages stay at the versions already in the image.
       - name: Add the G1 robot to the pinned Living Proof image
         id: image
         env:
-          BASE_IMAGE: ghcr.io/living-proof-labs/livingproof:4.8.7@sha256:b0b6b8cd9f72e0fb0fc1375bf2c764ddd88a853d4e7f2cbfb03086578d479ac2
+          BASE_IMAGE: ghcr.io/living-proof-labs/livingproof:5.0.0@sha256:aae292f3121d368f85d94419c6483379dd2b9921564883017e820007b2da24e7
           IMAGE: livingproof-g1-verify:${{ github.sha }}
         run: |
           set -euo pipefail
-          {
-            echo "FROM $BASE_IMAGE"
-            echo "COPY *.whl /tmp/g1/"
-            echo "RUN pip install --no-deps --no-index /tmp/g1/*.whl && rm -rf /tmp/g1"
-          } > "$RUNNER_TEMP/g1-wheel/Dockerfile"
+          cat > "$RUNNER_TEMP/g1-wheel/Dockerfile" <<EOF
+          FROM $BASE_IMAGE
+          COPY *.whl /tmp/g1/
+          RUN pip install --no-deps --no-index /tmp/g1/*.whl \\
+           && python -c 'import importlib.metadata as m; names=("livingproof-robot", "livingproof-sim", "livingproof-sim-mujoco"); print("\\n".join(m.distribution(n).metadata["Name"] + "==" + m.distribution(n).version for n in names))' > /tmp/keep-robot-sim.txt \\
+           && pip install --upgrade-strategy only-if-needed -c /tmp/keep-robot-sim.txt 'livingproof-verifier>=11.6.0' \\
+           && rm -rf /tmp/g1 /tmp/keep-robot-sim.txt
+          EOF
           docker build --tag "$IMAGE" "$RUNNER_TEMP/g1-wheel"
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@eb4f41d1b6e7eb2aff9db02deff67074a69342d4 # v4.8.7
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@f5ddac0d002bef86f94f83893fa8473b0c2eb775 # v5.0.0
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
@@ -100,6 +106,7 @@ jobs:
           config: verifier/verifier.json
           output: ${{ runner.temp }}/g1-verify-results
           robot: g1
+          sim: mujoco
       - name: Upload the results folder
         id: upload
         if: always() && steps.verify.outputs.run_id != ''
@@ -126,7 +133,7 @@ jobs:
               echo "### G1 verification run"
               echo
               echo "- Robot: g1 (livingproof.robots)"
-              echo "- Simulator: none (sim is unset; mujoco is not registered under livingproof.sims)"
+              echo "- Simulator: mujoco"
               echo "- Run id: $RUN_ID"
               echo "- Verdict: $VERDICT (a recorded verdict is a result, not a gate)"
               echo "- Results artifact: ${ARTIFACT_URL:-not uploaded}"
