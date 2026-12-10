@@ -3,7 +3,7 @@
 
 import json
 
-from livingproof_sim_mujoco.pins import sha256
+from lpl_g1.pins import sha256
 
 from lpl_g1 import ROOT
 

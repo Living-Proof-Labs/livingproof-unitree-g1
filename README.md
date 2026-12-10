@@ -14,10 +14,10 @@ This package publishes the adapter and the configuration profiles. The adapter d
 - `robot.json`: robot profile (`livingproof-robot-profile/0.1`). Covers the model source pinned by commit and sha256, the dimensions (each `measured`, `published` or `chosen`), the offered configurations, and `simulators: [mujoco]`.
 - `manifest.json`: robot manifest (`livingproof-robot-manifest/0.1`). It cites the profile, the configuration profiles and every pinned asset, and lists the scenarios the adapter supports. It does not select a world or a scenario for a run.
 - `configurations/<name>.json`: configuration profiles (`livingproof-configuration-profile/0.1`). `stock` is version 1.1.1 and `playground` is version 1.0.1. Each holds its controller artifact, gains, limits and locomotion heights. Tests check the gains and limits against the pinned upstream files.
-- `pins.json`: every upstream file by repository, commit and sha256, including the robot, configuration and robot-manifest schemas at v2.3.0 (`57317e6`). The pytest session (`livingproof_sim_mujoco.pins.fetch`) downloads them into `.cache/` and verifies each one. Nothing is vendored.
+- `pins.json`: every upstream file by repository, commit and sha256, including the robot, configuration and robot-manifest schemas at v2.3.0 (`57317e6`). The pytest session (`lpl_g1.pins.fetch`) downloads them into `.cache/` and verifies each one. Nothing is vendored.
 - `runner.json`: runner settings that are not part of the spec, marked `chosen`: the sample rate and the stand length. A trial this adapter starts itself uses the configuration's nominal pose. There is no seed and no noise.
 - `src/lpl_g1/`: the adapter, profile and schema validation, the robot scene, and the publisher reference check. Nothing here grades, and nothing here loads a world.
-- `pyproject.toml` pins `livingproof-sim-mujoco` at tag `v3.0.4`. The adapter tests import that release. The pin is a tag, not a branch. v3 owns the world, and its `evidence` and `walk stand` commands take `--lock`. This package calls neither and does not add a world.
+- `pyproject.toml` depends on `livingproof-sim-mujoco>=5.1.0,<6` and resolves the dev tag `v5.1.0`. The pin is a tag, not a branch. 5.x does not vendor worlds: the caller passes the world spec, and place sites use `realization.PLACE`. This package does not add a world. It requires Python >=3.12, which is what sim-mujoco 5.x requires.
 
 | Configuration | Controller | Publisher | License |
 |---|---|---|---|
@@ -28,7 +28,7 @@ The robot model is the Playground G1 MJCF (Apache-2.0) with menagerie `unitree_g
 
 ## Actuation
 
-Both configurations use the same in-step PD. Every 0.002 s physics step runs `mj_step1`, writes `kp (q* - q) - kd dq` from the current state into motor actuators, then runs `mj_step2`. This is the fix from [unitree-foxglove-sdk](https://github.com/Living-Proof-Labs/unitree-foxglove-sdk) (`MotorFirmwareBridge`). With the Playground gains, a test shows it reproduces the MJCF `<position>` actuators to 1e-6. The runner is `OnnxPolicy` in livingproof-sim-mujoco.
+Both configurations use the same in-step PD. Every 0.002 s physics step runs `mj_step1`, writes `kp (q* - q) - kd dq` from the current state into motor actuators, then runs `mj_step2`. This is the fix from [unitree-foxglove-sdk](https://github.com/Living-Proof-Labs/unitree-foxglove-sdk) (`MotorFirmwareBridge`). With the Playground gains, a test shows it reproduces the MJCF `<position>` actuators to 1e-6. The closed loop lives in this package (`lpl_g1.closed_loop`).
 
 ## The `g1` robot provider
 
@@ -36,7 +36,7 @@ The package registers `g1` under the `livingproof.robots` entry point, so `livin
 
 - `model()` describes the pinned Playground MJCF for a simulator to spawn: the file's path in the prepared runtime directory and its `pins.json` sha256, the base body `pelvis`, the `knees_bent` keyframe, the 29 actuator names, the control period 0.02 s and the model sensors the policy reads (`local_linvel_pelvis`, `gyro_pelvis` and `orientation_pelvis`, a `framequat` of the pelvis IMU from which the gravity vector is computed). The model file exists after `python -m lpl_g1.runtime <new directory> --fetch`.
 - `control(sensors, command)` runs the pinned `g1_policy.onnx` from plain numbers and returns position targets keyed by actuator name. `sensors` is the simulator's step observation: `sensors["sensors"][name]` is a list of floats and `sensors["joints"][name]` is `{"position", "velocity"}`. `command["velocity_command"]` is `[vx, vy, yaw rate]` and defaults to zero. Importing `lpl_g1.robot` loads no `mujoco`, `torch`, `livingproof_sim` or `livingproof_sim_mujoco`.
-- `src/lpl_g1/policy.py` and `src/lpl_g1/pins.py` are the policy runner and the pin fetcher recovered from livingproof-sim-mujoco at `124a030`; `src/lpl_g1/controller.py` configures the runner from `configurations/playground.json`. The MuJoCo adapter, the reference check and the tests above still use livingproof-sim-mujoco until they move off it.
+- `src/lpl_g1/policy.py` and `src/lpl_g1/pins.py` are the policy runner and the pin fetcher recovered from livingproof-sim-mujoco at `124a030`; `src/lpl_g1/controller.py` configures the runner from `configurations/playground.json`. The provider does not import the simulator. The adapter uses sim-mujoco 5 only to realize a world spec the caller passes.
 
 ## Tasks
 
@@ -52,7 +52,7 @@ export LIVINGPROOF_UNITREE_G1_ROOT="$HOME/.cache/livingproof/g1-first-run"
 ```
 
 Omit `--fetch` to copy the bundled data without network access. Before running a
-controller, fetch the declared files with `livingproof_sim_mujoco.pins.fetch` if they have
+controller, fetch the declared files with `python -m lpl_g1.runtime <directory> --fetch` if they have
 not been fetched already. Installed tools that download pins or write reference
 evidence require the prepared external root even when you specify another output.
 The adapter remains `lpl_g1.adapter:ROBOT`.

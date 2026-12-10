@@ -88,7 +88,7 @@ def prepare(destination: Path, *, fetch: bool = False) -> Path:
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(asset, path)
     if fetch:
-        from livingproof_sim_mujoco.pins import fetch as fetch_pins
+        from lpl_g1.pins import fetch as fetch_pins
 
         fetch_pins(root)
     return root

@@ -106,7 +106,7 @@ def main():
         "This manual describes this source tree, not an independently released package. "
         "No historical rendered manuals are maintained; "
         f"[release tags]({REPO}/tags) retain source history.\n\n"
-        "Supported context: Python >=3.11, MuJoCo, and the model/controller and dependency "
+        "Supported context: Python >=3.12, MuJoCo, and the model/controller and dependency "
         "releases recorded in the repository locks. See the guide for installation.\n"
     )
     with (source / "version.md").open("a") as version_page:

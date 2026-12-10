@@ -7,6 +7,7 @@ the nominal initial pose and the profiles. This package does not select a world 
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 
@@ -37,30 +38,38 @@ class G1:
         return controller(name, scene, self.root)
 
     def policy(self, model, ctrl):
-        from livingproof_sim_mujoco.policy import OnnxPolicy
+        from lpl_g1.closed_loop import OnnxPolicy
 
         return OnnxPolicy(model, ctrl.policy_path, ctrl.spec)
 
     def initial_state(self, model, data, ctrl, spawn: str, *, start_offset=None) -> None:
         """Exact nominal pose at the place ``spawn``. ``start_offset`` is one declared change.
 
-        Signature matches livingproof-sim-mujoco v3.0.4 ``Robot.initial_state``:
-        ``(model, data, ctrl, spawn, start_offset=None)``. There is no seed and no noise.
+        Signature: ``(model, data, ctrl, spawn, start_offset=None)``. There is no seed and no noise.
 
-        ``spawn`` is a place the simulator has already compiled into ``model``. This package
-        does not add one. A missing place raises ``MissingPlace``, the simulator's
-        ``INCOMPATIBLE`` stop (a ``SystemExit``, also a ``KeyError``), as the Go1 and T1
-        adapters do: the trial would otherwise start at the origin. Use ``nominal_state``
-        for the controller's own nominal pose with no world.
+        ``spawn`` is a place the caller compiled into ``model`` (sim-mujoco 5: ``realization.PLACE``).
+        This package does not add one. A missing place raises ``MissingPlace``, the simulator's
+        ``INCOMPATIBLE`` stop (a ``SystemExit``, also a ``KeyError``): the trial would otherwise
+        start at the origin. Use ``nominal_state`` for the controller's own nominal pose with no world.
         """
-        from livingproof_sim_mujoco.scene import PLACE
-        from livingproof_sim_mujoco.walk import initial_state
+        from livingproof_sim_mujoco.realization import PLACE, place_pose
 
         try:
             model.site(PLACE + spawn)
         except KeyError:
             raise MissingPlace(missing_place(spawn)) from None
-        initial_state(model, data, ctrl, spawn, start_offset=start_offset)
+        dxy, dyaw = _start_offset(start_offset)
+        mujoco.mj_resetData(model, data)
+        data.qpos[:] = ctrl.initial_qpos
+        position, yaw = place_pose(model, spawn)
+        data.qpos[0:2] = position[0:2] + dxy
+        yaw += dyaw
+        data.qpos[3:7] = [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]
+        data.qvel[:] = 0.0
+        if ctrl.spec.actuation == "position":
+            for name, q in zip(ctrl.spec.actuators, ctrl.spec.default_pose):
+                data.ctrl[model.actuator(name).id] = q
+        mujoco.mj_forward(model, data)
 
     def nominal_state(self, model, data, ctrl, *, start_offset=None) -> None:
         """The controller's nominal ``initial_qpos`` at the origin, with no world.
@@ -71,9 +80,11 @@ class G1:
         _nominal_state(model, data, ctrl, start_offset)
 
     def runner_settings(self) -> dict:
-        from livingproof_sim_mujoco.walk import runner_settings
-
-        return runner_settings(self.root)
+        document = json.loads((self.root / "runner.json").read_text())
+        return {
+            key: value["value"] if isinstance(value, dict) and "value" in value else value
+            for key, value in document.items()
+        }
 
     def robot(self) -> dict:
         from lpl_g1.profiles import robot
@@ -143,7 +154,7 @@ class MissingPlace(SystemExit, KeyError):
 
 def missing_place(spawn: str) -> str:
     """The error for a start place that is not on the compiled model."""
-    from livingproof_sim_mujoco.scene import PLACE
+    from livingproof_sim_mujoco.realization import PLACE
 
     return (
         f"INCOMPATIBLE: start place {spawn!r} is not a place in the composed world "

@@ -8,19 +8,18 @@
    compose a world the simulator has already composed. No trial starts at the origin.
 """
 
-import json
 import re
 import shutil
 import subprocess
 import tarfile
 import zipfile
-from importlib.resources import files
 from pathlib import Path
 
 import pytest
 
 from lpl_g1 import ROOT
 from lpl_g1.adapter import ROBOT
+from world_spec import pose_world
 
 CONFIGURATIONS = ("stock", "playground")
 
@@ -95,19 +94,8 @@ def test_release_source_archive_builds_the_tag_version(tmp_path):
 
 
 def _composed_world() -> dict:
-    """A world the pinned simulator vendors with a pose place named spawn-entrance."""
-    from livingproof_sim_mujoco import compose
-
-    for release in sorted((files("livingproof_sim_mujoco") / "worlds").glob("*/*/world.json")):
-        world = json.loads(release.read_text())
-        places = {p["name"]: p for p in world.get("places", [])}
-        if places.get("spawn-entrance", {}).get("type") == "pose":
-            fixture, version = release.parent.parent.name, release.parent.name
-            try:
-                return compose.vendored_world({"world": {"id": fixture, "version": version}})[0]
-            except SystemExit:
-                continue
-    pytest.skip("the pinned simulator vendors no world with spawn-entrance")
+    """The caller supplies the world spec. sim-mujoco 5 vendors none."""
+    return pose_world()
 
 
 def test_start_place_missing_from_the_composed_world_is_incompatible():

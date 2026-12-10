@@ -9,33 +9,24 @@ starts the robot exactly there. A place the world does not have stops the run as
 compose a world that was already composed.
 """
 
-import json
-from importlib.resources import files
-
 import pytest
 from livingproof_sim_mujoco import compose
 
 from lpl_g1.adapter import ROBOT
+from world_spec import pose_world
 
 NAMES = ("stock", "playground")
 MISSING = "start-place-not-in-this-world"
 
 
 def _world_and_pose():
-    for release in sorted((files("livingproof_sim_mujoco") / "worlds").glob("*/*/world.json")):
-        poses = [
-            p
-            for p in json.loads(release.read_text()).get("places", [])
-            if p.get("type") == "pose" and abs(float(p["position"][0])) > 0.5
-        ]
-        if not poses:
-            continue
-        ident = {"id": release.parent.parent.name, "version": release.parent.name}
-        try:
-            return compose.vendored_world({"world": ident})[0], poses[0]
-        except SystemExit:
-            continue
-    pytest.skip("the pinned simulator vendors no world with a pose place off the origin")
+    world = pose_world()
+    poses = [
+        place
+        for place in world["places"]
+        if place.get("type") == "pose" and abs(float(place["position"][0])) > 0.5
+    ]
+    return world, poses[0]
 
 
 @pytest.fixture(scope="module")

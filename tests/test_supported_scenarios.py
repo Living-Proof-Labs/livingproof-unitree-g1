@@ -8,7 +8,7 @@ because the adapter drives it (``drive``, robot-capability-specs#40 step 11b).
 
 import json
 
-from livingproof_sim_mujoco.pins import local, sha256
+from lpl_g1.pins import local, sha256
 
 from lpl_g1 import ROOT
 from lpl_g1.profiles import validate

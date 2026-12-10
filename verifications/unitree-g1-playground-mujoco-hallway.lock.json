@@ -27,8 +27,8 @@
     },
     "runner": {
       "repository": "Living-Proof-Labs/livingproof-sim-mujoco",
-      "tag": "v3.9.33",
-      "commit": "75512db0253f8f52f5740771c22e2876ecb142b2"
+      "tag": "v5.1.0",
+      "commit": "1bd98513ddfb6a19e3ab96d9ce09e3c3be4a3c43"
     },
     "verifier": {
       "repository": "Living-Proof-Labs/capability-verifier",

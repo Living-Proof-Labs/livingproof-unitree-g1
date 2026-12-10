@@ -27,7 +27,7 @@ import mujoco
 import numpy as np
 
 from lpl_g1 import ROOT
-from livingproof_sim_mujoco.pins import local
+from lpl_g1.pins import local
 from lpl_g1.adapter import ROBOT
 from lpl_g1.profiles import configuration, controller
 from lpl_g1.scene import build
@@ -163,6 +163,9 @@ def _stock_start(root):
 def stock_reference(command, ticks, root=ROOT, dtype=np.float32):
     """deploy_mujoco.py's loop. ``dtype=np.float64`` replaces only its float32 casts of
     kps, kds, default_angles and cmd_scale, isolating arithmetic precision from the loop."""
+    from lpl_g1.closed_loop import pin_cpu
+
+    pin_cpu()
     import torch
     import yaml
 
@@ -246,7 +249,7 @@ def stock_ours(command, ticks, root=ROOT):
 # ---------------------------------------------------------------- comparison
 def _run_ours(model, data, c, command, ticks):
     """Our runner; each tick is logged with the physics step it acts in."""
-    from livingproof_sim_mujoco.policy import OnnxPolicy
+    from lpl_g1.closed_loop import OnnxPolicy
 
     policy = OnnxPolicy(model, c.policy_path, c.spec)
     log, backend = [], policy.backend

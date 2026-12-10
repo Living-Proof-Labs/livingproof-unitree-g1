@@ -8,7 +8,7 @@ import mujoco
 import numpy as np
 import pytest
 
-from livingproof_sim_mujoco.observations import Reach, RouteReach
+from lpl_g1.collision_audit import Reach, RouteReach
 from lpl_g1 import ROOT
 from lpl_g1.collision_audit import census
 from lpl_g1.scene import build
@@ -47,7 +47,7 @@ def test_straight_and_corner_measure_the_same_fallback_bodies(keyframe, caplog):
     with caplog.at_level(logging.INFO):
         straight = Reach(model)
     assert any(
-        record.name == "livingproof_sim_mujoco.observations"
+        record.name == "lpl_g1.collision_audit"
         and record.levelno == logging.INFO
         and "visual geoms" in record.getMessage()
         for record in caplog.records
@@ -56,7 +56,7 @@ def test_straight_and_corner_measure_the_same_fallback_bodies(keyframe, caplog):
     with caplog.at_level(logging.INFO):
         corner = RouteReach(model)
     assert any(
-        record.name == "livingproof_sim_mujoco.observations"
+        record.name == "lpl_g1.collision_audit"
         and record.levelno == logging.INFO
         and "visual geoms" in record.getMessage()
         for record in caplog.records
@@ -98,7 +98,7 @@ def test_visual_only_torso_intrusion_is_not_invisible(reach_class, caplog):
     with caplog.at_level(logging.INFO):
         reach = reach_class(model)
     assert any(
-        record.name == "livingproof_sim_mujoco.observations"
+        record.name == "lpl_g1.collision_audit"
         and record.levelno == logging.INFO
         and "visual geoms" in record.getMessage()
         for record in caplog.records
