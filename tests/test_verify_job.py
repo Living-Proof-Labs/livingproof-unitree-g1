@@ -3,9 +3,9 @@
 
 The job runs verify-action with the registered ``g1`` robot and the ``mujoco`` simulator,
 pinned by full SHA, uploads the results folder and gates on a recorded run, not on its
-verdict. The trial names a world document. It never needs more than ``contents: read`` and
-``actions: read``, never uses a mock robot or simulator or the archived action, and has no
-report step.
+verdict. The trial names a world document and a duration, so the robot and the simulator
+step together. It never needs more than ``contents: read`` and ``actions: read``, never
+uses a mock robot or simulator or the archived action, and has no report step.
 """
 
 import json
@@ -69,6 +69,31 @@ def test_the_job_runs_in_the_pinned_image_by_index_digest():
     assert "container" not in JOB  # verify-action cannot start in a container job
     # The robot wheel is added on top and does not replace the image's dependencies.
     assert "pip install --no-deps --no-index" in _step("Add the G1 robot to the pinned")["run"]
+
+
+def test_the_image_build_creates_the_model_directory_inside_the_image(tmp_path):
+    """The host shell writes the Dockerfile and must not expand the image runtime root.
+
+    ``set -u`` on the host step fails if ``$LIVINGPROOF_UNITREE_G1_ROOT`` is expanded
+    there. The image shell expands it while creating ``.cache/g1-model``.
+    """
+    run = _step("Add the G1 robot to the pinned")["run"]
+    script = "\n".join(line for line in run.splitlines() if not line.strip().startswith("docker "))
+    env = {
+        **os.environ,
+        "BASE_IMAGE": _step("Add the G1 robot to the pinned")["env"]["BASE_IMAGE"],
+        "IMAGE": "livingproof-g1-verify:test",
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_OUTPUT": str(tmp_path / "github-output"),
+    }
+    env.pop("LIVINGPROOF_UNITREE_G1_ROOT", None)
+    (tmp_path / "g1-wheel").mkdir()
+    done = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    dockerfile = (tmp_path / "g1-wheel" / "Dockerfile").read_text(encoding="utf-8")
+    assert 'mkdir -p "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in dockerfile
+    assert 'chmod 1777 "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in dockerfile
+    assert env["BASE_IMAGE"] in dockerfile
 
 
 def test_the_job_installs_a_verifier_new_enough_for_a_world_document():
@@ -167,6 +192,17 @@ def test_removing_the_world_document_fails_this_guard():
         assert world["id"] == spec["id"]
     if "version" in world:
         assert world["version"] == spec["content_version"]
+
+
+def test_removing_the_trial_duration_fails_this_guard():
+    """A duration makes verifier 11.6 run the robot and the simulator in one loop.
+
+    Removing it leaves the open loop, which records the simulator's probe.
+    """
+    config_path = ROOT / _verify_step()["with"]["config"]
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    duration = config["trial"]["duration_s"]
+    assert type(duration) in (int, float) and duration > 0
 
 
 def _run_recorded_run_check(tmp_path, run_id, run_json, verdict):

@@ -3,6 +3,7 @@
   "trial": {
     "name": "unitree-g1-stock-mujoco-hallway",
     "evidence_manifest": "manifest.json",
+    "duration_s": 0.2,
     "world": {
       "document": "hallway-open.json",
       "id": "hallway-open",

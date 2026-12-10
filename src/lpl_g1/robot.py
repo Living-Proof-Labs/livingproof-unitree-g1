@@ -45,8 +45,13 @@ class G1Robot:
         )
 
     def model(self) -> RobotModel:
-        """The pinned Playground MJCF; the path exists once the runtime is prepared."""
-        path, digest = controller.pinned(controller.MODEL, self._root)
+        """The Playground G1, including the ``knees_bent`` keyframe the scene defines.
+
+        The pinned robot MJCF has no keyframes. The returned file includes that MJCF and
+        adds the keyframe, which is what a simulator loads. The included file is present
+        once the runtime is prepared.
+        """
+        path, digest = controller.described_model(self._root)
         return RobotModel(
             format="mjcf",
             path=str(path),

@@ -90,7 +90,9 @@ jobs:
           RUN pip install --no-deps --no-index /tmp/g1/*.whl \\
            && python -c 'import importlib.metadata as m; names=("livingproof-robot", "livingproof-sim", "livingproof-sim-mujoco"); print("\\n".join(m.distribution(n).metadata["Name"] + "==" + m.distribution(n).version for n in names))' > /tmp/keep-robot-sim.txt \\
            && pip install --upgrade-strategy only-if-needed -c /tmp/keep-robot-sim.txt 'livingproof-verifier>=11.6.0' \\
-           && rm -rf /tmp/g1 /tmp/keep-robot-sim.txt
+           && rm -rf /tmp/g1 /tmp/keep-robot-sim.txt \\
+           && mkdir -p "\$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model" \\
+           && chmod 1777 "\$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"
           EOF
           docker build --tag "$IMAGE" "$RUNNER_TEMP/g1-wheel"
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
