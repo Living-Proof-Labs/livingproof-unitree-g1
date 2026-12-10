@@ -23,10 +23,11 @@ def workflow(name):
 @pytest.mark.parametrize("native", ["success", "failure", "cancelled", "skipped"])
 @pytest.mark.parametrize("report", ["success", "failure", "cancelled", "skipped"])
 @pytest.mark.parametrize("site", ["success", "failure", "cancelled", "skipped"])
-def test_actual_required_gate(event, native, report, site):
+@pytest.mark.parametrize("verify", ["success", "failure", "cancelled", "skipped"])
+def test_actual_required_gate(event, native, report, site, verify):
     jobs = workflow("test.yml")["jobs"]
     gate = next(job for job in jobs.values() if job.get("name") == "Robot verification gate")
-    assert gate["needs"] == ["test", "report", "reports-site"]
+    assert gate["needs"] == ["test", "report", "reports-site", "verify"]
     assert gate["if"] == "always()"
     result = subprocess.run(
         ["bash", "-e", "-c", gate["steps"][0]["run"]],
@@ -36,11 +37,14 @@ def test_actual_required_gate(event, native, report, site):
             "TEST_RESULT": native,
             "REPORT_RESULT": report,
             "SITE_RESULT": site,
+            "VERIFY_RESULT": verify,
         },
         capture_output=True,
     )
     expected = "skipped" if event == "push" else "success"
-    assert (result.returncode == 0) == (native == "success" and report == site == expected)
+    assert (result.returncode == 0) == (
+        native == "success" and verify == "success" and report == site == expected
+    )
 
 
 def test_report_jobs_preserved_in_main_lane_and_pr_gate():

@@ -18,10 +18,11 @@ class MergeQueueGateTests(unittest.TestCase):
         gate = text.split("  verification-gate:\n", 1)[1]
         self.assertIn("    name: Robot verification gate\n", gate)
         self.assertIn("    if: always()\n", gate)
-        self.assertIn("    needs: [test, report, reports-site]\n", gate)
+        self.assertIn("    needs: [test, report, reports-site, verify]\n", gate)
         self.assertIn("TEST_RESULT: ${{ needs.test.result }}", gate)
         self.assertIn("REPORT_RESULT: ${{ needs.report.result }}", gate)
         self.assertIn("SITE_RESULT: ${{ needs.reports-site.result }}", gate)
+        self.assertIn("VERIFY_RESULT: ${{ needs.verify.result }}", gate)
         self.assertNotIn("continue-on-error", text)
         self.assertNotIn("paths:", text)
         self.assertNotIn("paths-ignore:", text)
@@ -31,8 +32,8 @@ class MergeQueueGateTests(unittest.TestCase):
             "run"
         ]
         results = ("success", "failure", "cancelled", "skipped", "neutral", "", "unknown")
-        for test, report, site in itertools.product(results, repeat=3):
-            with self.subTest(test=test, report=report, site=site):
+        for test, report, site, verify in itertools.product(results, repeat=4):
+            with self.subTest(test=test, report=report, site=site, verify=verify):
                 process = subprocess.run(
                     ["bash", "-eu", "-c", command],
                     env={
@@ -41,10 +42,13 @@ class MergeQueueGateTests(unittest.TestCase):
                         "TEST_RESULT": test,
                         "REPORT_RESULT": report,
                         "SITE_RESULT": site,
+                        "VERIFY_RESULT": verify,
                     },
                     check=False,
                 )
-                self.assertEqual(process.returncode == 0, (test, report, site) == ("success",) * 3)
+                self.assertEqual(
+                    process.returncode == 0, (test, report, site, verify) == ("success",) * 4
+                )
 
 
 if __name__ == "__main__":

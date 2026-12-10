@@ -67,7 +67,7 @@ def test_report_runs_for_pull_requests_merge_groups_and_main():
 def test_gate_waits_for_the_report_and_ignores_the_grade():
     gate = DOC["jobs"]["verification-gate"]
     assert gate["name"] == "Robot verification gate"
-    assert gate["needs"] == ["test", "report", "reports-site"]
+    assert gate["needs"] == ["test", "report", "reports-site", "verify"]
     assert gate["if"] == "always()"
     env = gate["steps"][0]["env"]
     assert env == {
@@ -75,6 +75,7 @@ def test_gate_waits_for_the_report_and_ignores_the_grade():
         "TEST_RESULT": "${{ needs.test.result }}",
         "REPORT_RESULT": "${{ needs.report.result }}",
         "SITE_RESULT": "${{ needs.reports-site.result }}",
+        "VERIFY_RESULT": "${{ needs.verify.result }}",
     }
     # The Action's `status` output stays ok for a FAIL grade, and the gate reads job results only.
     text = json.dumps(gate)
@@ -133,7 +134,7 @@ def test_reports_section_is_built_from_the_same_runs_report_on_every_run():
 
 def test_a_reports_section_that_cannot_be_built_fails_the_gate_too():
     gate = DOC["jobs"]["verification-gate"]
-    assert gate["needs"] == ["test", "report", "reports-site"]
+    assert gate["needs"] == ["test", "report", "reports-site", "verify"]
     assert gate["steps"][0]["env"]["SITE_RESULT"] == "${{ needs.reports-site.result }}"
     assert 'test "$SITE_RESULT" = success' in gate["steps"][0]["run"]
 

@@ -1,0 +1,12 @@
+{
+  "format": "livingproof-verifier-config/1.0.0",
+  "trial": {
+    "name": "unitree-g1-stock-mujoco-hallway",
+    "evidence_manifest": "manifest.json"
+  },
+  "evaluators": [
+    {
+      "descriptor": "evaluator.json"
+    }
+  ]
+}
