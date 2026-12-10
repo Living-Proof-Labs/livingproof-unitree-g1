@@ -369,7 +369,7 @@ def _requirement(prefix):
 def test_livingproof_robot_floor_is_the_release_with_robotmodel():
     requirement = _requirement("livingproof-robot")
     assert ">=1.3.0" in requirement and "==" not in requirement
-    assert "python_version >= '3.12'" in requirement  # livingproof-robot needs Python 3.12
+    assert "python_version" not in requirement  # requires-python is already >=3.12
 
 
 def test_onnxruntime_is_a_direct_floor_not_an_exact_pin():

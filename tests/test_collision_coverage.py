@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 """Keep collision-physics limits separate from geometric measurement coverage."""
 
-import logging
+import ast
+import importlib
 import re
 
-import mujoco
 import numpy as np
 import pytest
 
-from livingproof_sim_mujoco.observations import Reach, RouteReach
+import lpl_g1
 from lpl_g1 import ROOT
 from lpl_g1.collision_audit import census
 from lpl_g1.scene import build
+
+SIMULATOR_WALL_REACH = frozenset({"Reach", "RouteReach", "DISTMAX"})
 
 
 def test_census_covers_every_pinned_model_body_without_changing_physics():
@@ -38,80 +40,40 @@ def test_census_covers_every_pinned_model_body_without_changing_physics():
         np.testing.assert_array_equal(actual, expected)
 
 
-@pytest.mark.parametrize("keyframe", ["home", "knees_bent"])
-def test_straight_and_corner_measure_the_same_fallback_bodies(keyframe, caplog):
-    model = build().model
-    data = mujoco.MjData(model)
-    mujoco.mj_resetDataKeyframe(model, data, model.key(keyframe).id)
-    mujoco.mj_forward(model, data)
-    with caplog.at_level(logging.INFO):
-        straight = Reach(model)
-    assert any(
-        record.name == "livingproof_sim_mujoco.observations"
-        and record.levelno == logging.INFO
-        and "visual geoms" in record.getMessage()
-        for record in caplog.records
-    )
-    caplog.clear()
-    with caplog.at_level(logging.INFO):
-        corner = RouteReach(model)
-    assert any(
-        record.name == "livingproof_sim_mujoco.observations"
-        and record.levelno == logging.INFO
-        and "visual geoms" in record.getMessage()
-        for record in caplog.records
-    )
-    assert straight.robot == corner.robot
-    assert straight.record == corner.record
-    for body in straight.record["visual_fallback_bodies"]:
-        geoms = [g for g in straight.robot if model.body(int(model.geom_bodyid[g])).name == body]
-        assert geoms, body
-        for g in geoms:
-            for axis in range(3):
-                extent = straight.extent(data, g, axis)
-                assert np.isfinite(extent).all()
-                assert extent[0] <= extent[1]
-                assert corner.extent(data, g, axis) == extent
+def _defined_names(tree: ast.AST) -> set[str]:
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    names.add(target.id)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            names.add(node.target.id)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                names.add(alias.asname or alias.name.split(".")[0])
+    return names
 
 
-@pytest.mark.parametrize("reach_class", [Reach, RouteReach])
-def test_visual_only_torso_intrusion_is_not_invisible(reach_class, caplog):
-    # Minimal regression: paired feet establish collision group 3; an unpaired visual
-    # torso in group 2 crosses the wall. This is a measurement test, not a simulation.
-    model = mujoco.MjModel.from_xml_string("""
-      <mujoco><worldbody>
-        <geom name="floor" type="plane" size="0 0 .1"/>
-        <geom name="wall" type="box" size="2 .05 2" pos="0 .55 1"
-              contype="0" conaffinity="0"/>
-        <body name="robot" pos="0 0 1"><freejoint/>
-          <geom name="foot" type="sphere" size=".05" group="3"
-                contype="0" conaffinity="0"/>
-          <body name="torso" pos="0 .5 0">
-            <geom name="torso_visual" type="box" size=".1 .1 .1" group="2"
-                  contype="0" conaffinity="0"/>
-          </body>
-        </body>
-      </worldbody><contact><pair geom1="foot" geom2="floor"/></contact></mujoco>
-    """)
-    data = mujoco.MjData(model)
-    mujoco.mj_forward(model, data)
-    with caplog.at_level(logging.INFO):
-        reach = reach_class(model)
-    assert any(
-        record.name == "livingproof_sim_mujoco.observations"
-        and record.levelno == logging.INFO
-        and "visual geoms" in record.getMessage()
-        for record in caplog.records
-    )
-    assert reach.record["visual_fallback_bodies"] == ["torso"]
-    span = {"id": model.geom("wall").id, 0: (-2, 2), 2: (-1, 3)}
-    if reach_class is Reach:
-        penetration = reach.toward(data, {"wall": {"span": span, "side": 1}})["wall"] - 0.5
-    else:
-        penetration = reach.past(
-            data, {"wall": {"span": {**span, "axis": 1}, "side": -1, "inner": 0.5}}
-        )["wall"]
-    assert penetration == pytest.approx(0.1)
+def test_package_does_not_expose_simulator_wall_reach_observers():
+    """Reach, RouteReach and DISTMAX are simulator wall-reach observations, not G1's."""
+    package = ROOT / "src" / "lpl_g1"
+    assert package.is_dir()
+    offenders = []
+    for path in sorted(package.glob("*.py")):
+        defined = _defined_names(ast.parse(path.read_text(encoding="utf-8")))
+        found = sorted(defined & SIMULATOR_WALL_REACH)
+        if found:
+            offenders.append(f"{path.name} defines {found}")
+        module_name = "lpl_g1" if path.name == "__init__.py" else f"lpl_g1.{path.stem}"
+        module = importlib.import_module(module_name)
+        exposed = sorted(name for name in SIMULATOR_WALL_REACH if hasattr(module, name))
+        if exposed:
+            offenders.append(f"{module_name} exposes {exposed}")
+    assert offenders == [], offenders
+    assert not any(hasattr(lpl_g1, name) for name in SIMULATOR_WALL_REACH)
 
 
 def test_documented_body_census_matches_the_model():

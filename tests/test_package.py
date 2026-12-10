@@ -8,8 +8,8 @@ import pytest
 import yaml
 
 from lpl_g1 import ROOT
-from livingproof_sim_mujoco import pins
-from livingproof_sim_mujoco.pins import ChecksumError, sha256
+from lpl_g1 import pins
+from lpl_g1.pins import ChecksumError, sha256
 from lpl_g1.profiles import Unsupported, configuration, controller, robot, validate
 from lpl_g1.scene import SCENE, build
 
@@ -183,7 +183,7 @@ def test_nominal_pose_is_exact_and_start_offset_is_one_declared_change():
 
 def test_in_step_torque_pd_reproduces_the_published_position_actuators():
     """Playground policy, 2 s of walking: pd_torque vs MuJoCo <position> actuators."""
-    from livingproof_sim_mujoco.policy import OnnxPolicy
+    from lpl_g1.closed_loop import OnnxPolicy
 
     tracks = []
     for actuation in ("position", "pd_torque"):

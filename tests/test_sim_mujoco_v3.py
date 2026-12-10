@@ -8,7 +8,7 @@ with --lock, and v3 owns the world. Pin files record each artifact's byte count.
 import json
 import re
 
-from livingproof_sim_mujoco.pins import local, sha256
+from lpl_g1.pins import local, sha256
 
 from lpl_g1 import ROOT
 

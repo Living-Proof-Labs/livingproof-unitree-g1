@@ -49,7 +49,7 @@ def test_relocated_runtime_refuses_mismatched_release_data(installed_data, tmp_p
 
 
 def test_prepare_only_requests_pins_when_explicitly_enabled(installed_data, monkeypatch, tmp_path):
-    from livingproof_sim_mujoco import pins
+    from lpl_g1 import pins
 
     fetched: list[Path] = []
     monkeypatch.setattr(pins, "fetch", fetched.append)

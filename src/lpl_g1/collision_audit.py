@@ -8,13 +8,13 @@ This does not add geometry, change contact pairs, or run/grade a scenario.
 from __future__ import annotations
 
 import json
+import logging
 import warnings
 from importlib.metadata import version
 
 import mujoco
 
-from livingproof_sim_mujoco.observations import collision_geoms
-from livingproof_sim_mujoco.pins import fetch, load_pins
+from lpl_g1.pins import fetch, load_pins
 from lpl_g1 import _BUNDLED_ROOT
 from lpl_g1.runtime import _writable_destination, require_writable_runtime
 from lpl_g1.scene import build
@@ -85,3 +85,78 @@ def audit() -> dict:
 
 if __name__ == "__main__":
     print(json.dumps(audit(), indent=2))
+
+
+# Geom selection for this model's census. sim-mujoco 5 does not ship the old observations
+# module; the audit keeps the rule the collision-coverage document describes.
+COLLISION_RULE = (
+    "contype or conaffinity nonzero, or in an explicit contact pair, "
+    "plus every geom in the same geom group as those (the robot's collision class)"
+)
+
+
+def log_visual_fallback(bodies: list[str], *, in_manifest: bool = False) -> None:
+    """Log one concise INFO note when bodies fall back to visual geoms."""
+    if not bodies:
+        return
+    noun = "body has" if len(bodies) == 1 else "bodies have"
+    verb = "uses" if len(bodies) == 1 else "use"
+    pronoun = "its" if len(bodies) == 1 else "their"
+    where = (
+        "manifest wall_intrusion.visual_fallback_bodies"
+        if in_manifest
+        else "visual_fallback_bodies"
+    )
+    logging.getLogger(__name__).info(
+        "wall intrusion: %d %s no collision geom and %s %s visual geoms (see %s)",
+        len(bodies),
+        noun,
+        verb,
+        pronoun,
+        where,
+    )
+
+
+def collision_geoms(model: mujoco.MjModel, *, log_fallback: bool = True) -> tuple[list[int], dict]:
+    """The robot's collision geoms, and a record of how they were chosen.
+
+    Robots mark collision geometry in different ways: Booster T1 sets contype/conaffinity
+    on its collision primitives; the Unitree G1 and Go1 (MuJoCo Playground) zero both and
+    collide through explicit ``<pair>`` elements or a few foot geoms, keeping the rest of
+    their collision class in one geom group (3). So a geom counts when it collides by
+    contype/conaffinity or a pair, or shares a geom group with one that does. Visual-only
+    geoms (their own group, contype = conaffinity = 0) never count.
+
+    A body whose geoms are all visual (for example the G1's shoulders, torso and pelvis)
+    falls back to those visual geoms, so it is still measured: it is listed in
+    ``bodies_without_collision_geoms`` and ``visual_fallback_bodies`` and logged at INFO.
+    Visual geoms of a body that has collision geoms stay excluded. A robot with no
+    collision geom at all fails closed (ValueError)."""
+    robot = [g for g in range(model.ngeom) if model.geom_bodyid[g] != 0]
+    paired = {int(g) for g in (*model.pair_geom1, *model.pair_geom2)}
+    marked = {g for g in robot if model.geom_contype[g] or model.geom_conaffinity[g] or g in paired}
+    if not marked:
+        raise ValueError("robot has no collision geoms; wall intrusion cannot be measured")
+    groups = sorted({int(model.geom_group[g]) for g in marked})
+    chosen = [g for g in robot if g in marked or int(model.geom_group[g]) in groups]
+    covered = {int(model.geom_bodyid[g]) for g in chosen}
+    uncovered = sorted(
+        {model.body(int(model.geom_bodyid[g])).name for g in robot}
+        - {model.body(b).name for b in covered}
+    )
+    if uncovered:
+        fallback = set(uncovered)
+        chosen = sorted(
+            set(chosen)
+            | {g for g in robot if model.body(int(model.geom_bodyid[g])).name in fallback}
+        )
+        if log_fallback:
+            log_visual_fallback(uncovered)
+    record = {
+        "rule": COLLISION_RULE,
+        "collision_groups": groups,
+        "geoms": len(chosen),
+        "bodies_without_collision_geoms": uncovered,
+        "visual_fallback_bodies": uncovered,
+    }
+    return chosen, record

@@ -79,8 +79,6 @@ def selected_network_tests() -> set[str]:
 def test_the_network_tests_are_found():
     found = network_tests()
     assert {
-        "tests/test_verification_workflow.py::test_each_action_comment_tag_resolves_to_the_pinned_commit",
-        "tests/test_verification_lock_pins.py::test_world_graded_locks_pin_the_scenario_evaluator_the_pinned_verifier_requests",
         "tests/test_guidelines_pins.py::test_recorded_interface_matches_the_pinned_shared_workflow",
         "tests/test_release_gate_race.py::test_pinned_shared_workflow_releases_exactly_github_sha",
     } <= found

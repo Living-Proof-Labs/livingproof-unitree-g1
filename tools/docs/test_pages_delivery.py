@@ -102,21 +102,10 @@ class PagesDeliveryTests(unittest.TestCase):
             for job in DOC["jobs"].values():
                 self.assertNotIn("concurrency", job)
             self.assertEqual(DEPLOY["needs"], "build")
-            reset = next(s for s in BUILD["steps"] if s.get("id") == "reset-history")
-            identity = next(s for s in BUILD["steps"] if s.get("id") == "identity")
-            site = next(s for s in BUILD["steps"] if s.get("id") == "reports")
-            self.assertLess(BUILD["steps"].index(identity), BUILD["steps"].index(reset))
-            self.assertLess(BUILD["steps"].index(reset), BUILD["steps"].index(site))
-            self.assertIn("github.event_name == 'workflow_dispatch'", reset["if"])
-            self.assertEqual(
-                reset["env"],
-                {
-                    "PAGES_READ_TOKEN": "${{ github.token }}",
-                    "PROTECTED_REF": "${{ github.ref_protected }}",
-                    "RESET_HISTORY_FROM": "${{ inputs.reset_history_from }}",
-                },
+            self.assertIsNone(
+                next((s for s in BUILD["steps"] if s.get("id") == "reset-history"), None)
             )
-            self.assertEqual(reset["timeout-minutes"], "5")
+            self.assertIsNone(next((s for s in BUILD["steps"] if s.get("id") == "reports"), None))
             release = yaml.load(
                 (ROOT / ".github/workflows/publish-manual.yml").read_text(), Loader=yaml.BaseLoader
             )
@@ -130,14 +119,13 @@ class PagesDeliveryTests(unittest.TestCase):
                     "id-token": "write",
                 },
             )
-            self.assertEqual(
-                site["with"]["reset-history"],
-                "${{ steps.reset-history.outputs.allowed || 'false' }}",
-            )
+            self.assertEqual(release["on"]["workflow_run"]["workflows"], ["Release"])
             trigger = DOC["on"]
-            self.assertNotIn("reset_history_from", trigger["workflow_call"]["inputs"])
-            self.assertEqual(
-                trigger["workflow_dispatch"]["inputs"]["reset_history_from"]["default"], ""
+            self.assertNotIn(
+                "reset_history_from", trigger.get("workflow_call", {}).get("inputs", {})
+            )
+            self.assertNotIn(
+                "reset_history_from", trigger.get("workflow_dispatch", {}).get("inputs", {})
             )
         self.assertNotIn("GH_TOKEN", BUILD.get("env", {}))
         self.assertNotIn("GH_TOKEN", DEPLOY.get("env", {}))

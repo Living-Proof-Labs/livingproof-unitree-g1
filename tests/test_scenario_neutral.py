@@ -31,19 +31,12 @@ ALLOW = {
     Path("tests/test_supported_scenarios.py"),
     # Runs the declared scenarios end to end, so it names their worlds (#40, 11b).
     Path("tests/test_route_drive.py"),
-    # Checks the verification definitions below against what the archived project ran (#120).
-    Path("tests/test_verification_definitions.py"),
-    # Reads the Reports Action's own smoke lock by its path to compare releases (#142).
-    Path("tests/test_verification_lock_pins.py"),
-    # Checks that the verify job runs the stock hallway definition (#202).
+    # The verify job's config names the stock definition (#202).
     Path("tests/test_verify_job.py"),
 }
-# CI-only verification definitions (#120). Each names a scenario, a world and a plan for the
-# Verification Reports Action. Nothing in the adapter, the package or a task reads them, which
-# tests/test_verification_definitions.py checks, so the package still selects neither.
-# The verifier run config the `verify` job records (#202) names the stock hallway definition's
-# world and plan the same way. Only CI reads it; the package and the robot provider do not.
-ALLOW_DIRS = (Path("verifications"), Path("verifier"))
+# The verifier run config the `verify` job records (#202). Only CI reads it; the package
+# and the robot provider do not.
+ALLOW_DIRS = (Path("verifier"),)
 LEGACY_EVIDENCE: set[Path] = set()
 ROBOT_MANIFEST = Path("manifest.json")
 DECLARED_SCENARIOS = ("walk-hallway", "walk-corner", "walk-corner-left", "walk-corner-right")

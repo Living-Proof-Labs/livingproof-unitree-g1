@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Per-Python numpy floors stay resolvable without freezing today's versions.
+"""The numpy floor stays resolvable without freezing today's version.
 
-``requires-python`` covers both sides of 3.12. numpy 2.5 needs Python >=3.12, so
-the ``python_version < '3.12'`` line stays below 2.5 and the ``>= 3.12`` line stays
-at or above 2.5.4. pyproject declares a ``>=`` floor on each side (#174); ``uv.lock``
-``requires-dist`` repeats it, and the locked package, its dependency entry and the
-install name one version at or above that floor.
+``requires-python`` is ``>=3.12`` because sim-mujoco 5.x requires it, so there is one
+numpy floor, ``>=2.5.4``, and no ``python_version < '3.12'`` line. pyproject declares
+a ``>=`` floor (#174); ``uv.lock`` repeats it, and the locked package is at or above it.
 """
 
 from __future__ import annotations
@@ -24,18 +22,14 @@ from packaging.version import Version
 
 from lpl_g1 import ROOT
 
-# Bounds, not the versions currently locked. 2.5.4 is the floor already resolved
-# on Python >=3.12; anything below 2.5 can still be installed on Python 3.11.
-BELOW_3_12 = SpecifierSet("<2.5")
+# A bound, not the version currently locked. 2.5.4 is the floor on Python >=3.12.
 AT_LEAST_3_12 = SpecifierSet(">=2.5.4")
 ENVIRONMENTS = (
-    ("3.11.9", "linux"),
-    ("3.11.9", "darwin"),
     ("3.12.0", "linux"),
     ("3.12.0", "darwin"),
     ("3.13.1", "linux"),
 )
-NUMPY_RENOVATE_RULE = {
+RETIRED_NUMPY_RENOVATE_RULE = {
     "description": (
         "numpy 2.5+ requires Python >=3.12; keep the python_version < '3.12' line on 2.4.x."
     ),
@@ -56,8 +50,7 @@ def _environment(python_full: str, sys_platform: str) -> dict[str, str]:
 
 
 def _bound(python_full: str) -> SpecifierSet:
-    if Version(python_full) < Version("3.12"):
-        return BELOW_3_12
+    assert Version(python_full) >= Version("3.12")
     return AT_LEAST_3_12
 
 
@@ -132,6 +125,7 @@ def numpy_pin_problems(dependencies: list[str], packages: list[dict[str, Any]]) 
         bound = _bound(python_full)
         if Version(version) not in bound:
             problems.append(f"{where}: numpy pin {version} does not satisfy {bound}")
+            continue
         required = [
             _declared_version(item.get("specifier") or "")
             for item in declared
@@ -145,6 +139,9 @@ def numpy_pin_problems(dependencies: list[str], packages: list[dict[str, Any]]) 
         dependency_versions = [
             item.get("version") for item in resolved if _matches(item.get("marker"), env)
         ]
+        # A single numpy distribution needs no version on the dependency edge.
+        if dependency_versions == [None] and len(locked) == 1:
+            dependency_versions = locked
         if (
             required != [version]
             or len(locked) != 1
@@ -193,8 +190,9 @@ def _selected_pin(dependencies: list[str], python_full: str, sys_platform: str) 
 def test_each_python_has_one_numpy_pin_and_every_source_agrees():
     project, lock = _project_and_lock()
     requires = SpecifierSet(project["project"]["requires-python"])
-    assert requires.contains("3.11.9")
+    assert not requires.contains("3.11.9")
     assert requires.contains("3.12.0")
+    assert "python_version < '3.12'" not in (ROOT / "pyproject.toml").read_text()
     dependencies = project["project"]["dependencies"]
     assert numpy_pin_problems(dependencies, lock["package"]) == []
 
@@ -206,69 +204,52 @@ def test_each_python_has_one_numpy_pin_and_every_source_agrees():
     assert Version(floor) <= Version(locked)
 
 
-def _synthetic_lock(floor: str, below: str, above: str) -> list[dict[str, Any]]:
-    below_fork = "python_full_version < '3.12'"
-    above_fork = "python_full_version >= '3.12'"
+def _synthetic_lock(floor: str, locked: str) -> list[dict[str, Any]]:
     return [
-        {"name": "numpy", "version": below, "wheels": [], "resolution-markers": [below_fork]},
-        {"name": "numpy", "version": above, "wheels": [], "resolution-markers": [above_fork]},
+        {"name": "numpy", "version": locked, "wheels": []},
         {
             "name": "livingproof-unitree-g1",
-            "dependencies": [
-                {"name": "numpy", "version": below, "marker": below_fork},
-                {"name": "numpy", "version": above, "marker": above_fork},
-            ],
-            "metadata": {
-                "requires-dist": [
-                    {"name": "numpy", "marker": below_fork, "specifier": f">={floor}"},
-                    {"name": "numpy", "marker": above_fork, "specifier": ">=2.5.4"},
-                ]
-            },
+            "dependencies": [{"name": "numpy", "version": locked}],
+            "metadata": {"requires-dist": [{"name": "numpy", "specifier": f">={floor}"}]},
         },
     ]
 
 
 def test_a_lock_above_its_floor_passes_and_one_below_is_refused():
     """Rivet's ruling (#174): a floor may sit below the locked version, never above it."""
-    dependencies = [
-        "numpy>=2.4.6; python_version < '3.12'",
-        "numpy>=2.5.4; python_version >= '3.12'",
-    ]
-    assert numpy_pin_problems(dependencies, _synthetic_lock("2.4.6", "2.4.6", "2.5.4")) == []
-    assert numpy_pin_problems(dependencies, _synthetic_lock("2.4.6", "2.4.9", "2.6.1")) == []
-    below_floor = numpy_pin_problems(dependencies, _synthetic_lock("2.4.6", "2.4.5", "2.5.4"))
-    assert below_floor and all("3.11" in problem for problem in below_floor), below_floor
+    dependencies = ["numpy>=2.5.4"]
+    assert numpy_pin_problems(dependencies, _synthetic_lock("2.5.4", "2.5.4")) == []
+    assert numpy_pin_problems(dependencies, _synthetic_lock("2.5.4", "2.6.1")) == []
+    below_floor = numpy_pin_problems(dependencies, _synthetic_lock("2.5.4", "2.5.3"))
+    assert below_floor and all("disagree" in problem for problem in below_floor), below_floor
 
 
-def test_single_numpy_pin_downgrades_python_312():
-    """Collapsing to the lock's own < 3.12 numpy drops the >= 3.12 fork."""
-    _, lock = _project_and_lock()
-    packages = lock["package"]
-    below = _locked_numpy_version(packages, "3.11.9", "linux")
-    above = _locked_numpy_version(packages, "3.12.0", "linux")
-    assert Version(below) in BELOW_3_12
+def test_a_pre_3_12_numpy_line_is_not_declared():
+    """Python 3.11 is outside requires-python, so the old < 3.12 numpy fork is gone."""
+    project, lock = _project_and_lock()
+    requires = SpecifierSet(project["project"]["requires-python"])
+    assert not requires.contains("3.11.9")
+    dependencies = project["project"]["dependencies"]
+    numpy = [dep for dep in dependencies if dep.startswith("numpy")]
+    assert numpy == ["numpy>=2.5.4"]
+    above = _locked_numpy_version(lock["package"], "3.12.0", "linux")
     assert Version(above) in AT_LEAST_3_12
-    assert Version(below) < Version(above)
     collapsed = [
-        {"name": "numpy", "version": below, "wheels": []},
+        {"name": "numpy", "version": "2.4.6", "wheels": []},
         {
             "name": "livingproof-unitree-g1",
-            "dependencies": [{"name": "numpy", "version": below}],
-            "metadata": {"requires-dist": [{"name": "numpy", "specifier": f"=={below}"}]},
+            "dependencies": [{"name": "numpy", "version": "2.4.6"}],
+            "metadata": {"requires-dist": [{"name": "numpy", "specifier": "==2.4.6"}]},
         },
     ]
-    problems = numpy_pin_problems([f"numpy=={below}"], collapsed)
+    problems = numpy_pin_problems(["numpy==2.4.6"], collapsed)
     assert problems
-    for problem in problems:
-        python_full = problem.split()[1]
-        assert Version(python_full) >= Version("3.12"), problem
-        assert below in problem
-        assert "does not satisfy" in problem
+    assert all("does not satisfy" in problem for problem in problems)
 
 
-def test_renovate_keeps_the_pre_3_12_numpy_line_below_2_5():
+def test_renovate_does_not_keep_a_pre_3_12_numpy_line():
     config = json.loads((ROOT / "renovate.json").read_text())
-    assert NUMPY_RENOVATE_RULE in config.get("packageRules", [])
+    assert RETIRED_NUMPY_RENOVATE_RULE not in config.get("packageRules", [])
 
 
 def test_workflow_python_versions_agree():

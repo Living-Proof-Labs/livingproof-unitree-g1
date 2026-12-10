@@ -71,7 +71,7 @@ import sys
 import lpl_g1
 from lpl_g1.adapter import ROBOT
 from lpl_g1.reference import run
-from livingproof_sim_mujoco import pins
+from lpl_g1 import pins
 
 repo, seed, runtime = map(Path, sys.argv[1:4])
 version, mode = sys.argv[4:]

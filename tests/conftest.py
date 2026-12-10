@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import pytest
 
-from livingproof_sim_mujoco import pins
+from lpl_g1 import pins
 
 from lpl_g1 import ROOT
 
