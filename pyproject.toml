@@ -76,7 +76,7 @@ torch = { index = "pytorch-cpu" }
 # Released simulator the adapter tests import. A tag, not a branch or an unreleased commit.
 livingproof-sim-mujoco = { git = "https://github.com/Living-Proof-Labs/livingproof-sim-mujoco.git", tag = "v5.1.0" }
 # Test-only helper that sim-mujoco 3.x used to pull in. A tag, same specs release the locks name.
-livingproof-scenario-parameters = { git = "https://github.com/Living-Proof-Labs/robot-capability-specs", subdirectory = "python", tag = "v2.3.0" }
+livingproof-scenario-parameters = { git = "https://github.com/Living-Proof-Labs/robot-capability-specs", subdirectory = "python", tag = "v3.5.9" }
 
 [tool.pytest.ini_options]
 addopts = "-ra"
