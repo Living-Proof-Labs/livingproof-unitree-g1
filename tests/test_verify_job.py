@@ -111,7 +111,10 @@ def test_the_config_and_descriptor_are_the_ones_the_job_runs():
     descriptor = json.loads((config_path.parent / evaluator["descriptor"]).read_text("utf-8"))
     assert descriptor["format"].startswith("livingproof-evaluator-implementation/")
     # One definition to start with: the stock hallway one.
-    assert config["trial"]["world"] == {"id": "hallway-open", "version": "0.1.0"}
+    # No world is selected here: without a simulator the verifier ignores trial.world, and the
+    # package selects no world or scenario (tests/test_scenario_neutral_variants.py).
+    assert "world" not in config["trial"]
+    assert config["trial"]["name"] == "unitree-g1-stock-mujoco-hallway"
     assert (ROOT / "verifications/unitree-g1-stock-mujoco-hallway.toml").is_file()
 
 
