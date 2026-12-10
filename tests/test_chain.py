@@ -68,7 +68,7 @@ def test_ci_runs_the_suite_on_pull_request():
     # the livingproof image shim, each pinned by a full commit (tests/test_verify_job.py).
     assert all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", u) for u in uses if u not in calls)
     assert set(uses) - set(calls) - manual_uses == {
-        "Living-Proof-Labs/livingproof/.github/actions/system-test@eb4f41d1b6e7eb2aff9db02deff67074a69342d4",
+        "Living-Proof-Labs/livingproof/.github/actions/system-test@f5ddac0d002bef86f94f83893fa8473b0c2eb775",
         "Living-Proof-Labs/verify-action@1de127650a7ee23862e70c6fd5cdda26628f0601",
     }
     assert "actions/checkout@11d5960a326750d5838078e36cf38b85af677262" in uses

@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The `verify` job records a G1 run through verify-action, and the gate requires it (#202).
+"""The `verify` job records a G1 run in MuJoCo through verify-action (#202, #208).
 
-The job runs verify-action with the registered ``g1`` robot, pinned by full SHA, uploads the
-results folder and gates on a recorded run, not on its verdict. It never needs more than
-``contents: read`` and ``actions: read``, never uses a mock robot or simulator or the archived
-action, and has no report step.
+The job runs verify-action with the registered ``g1`` robot and the ``mujoco`` simulator,
+pinned by full SHA, uploads the results folder and gates on a recorded run, not on its
+verdict. The trial names a world document. It never needs more than ``contents: read`` and
+``actions: read``, never uses a mock robot or simulator or the archived action, and has no
+report step.
 """
 
 import json
@@ -48,14 +49,41 @@ def test_verify_action_is_pinned_by_full_sha_with_a_version_comment():
     assert re.search(rf"uses: {re.escape(uses)} # v\d+\.\d+\.\d+$", TEXT, re.M)
 
 
+# The runtime image the issue pins by digest. The tag is the release that digest was published for.
+RUNTIME_IMAGE = (
+    "ghcr.io/living-proof-labs/livingproof:5.0.0"
+    "@sha256:aae292f3121d368f85d94419c6483379dd2b9921564883017e820007b2da24e7"
+)
+# World documents need this verifier. A higher floor still satisfies the guard.
+VERIFIER_FLOOR = (11, 6, 0)
+# Installed from the image and held there. The verifier install must not move them.
+HELD_PACKAGES = ("livingproof-robot", "livingproof-sim", "livingproof-sim-mujoco")
+
+
 def test_the_job_runs_in_the_pinned_image_by_index_digest():
     base = _step("Add the G1 robot to the pinned")["env"]["BASE_IMAGE"]
     assert re.fullmatch(
         r"ghcr\.io/living-proof-labs/livingproof:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", base
     )
+    assert base == RUNTIME_IMAGE
     assert "container" not in JOB  # verify-action cannot start in a container job
-    # The robot is added on top of the image. The image's own packages are not replaced.
+    # The robot wheel is added on top and does not replace the image's dependencies.
     assert "pip install --no-deps --no-index" in _step("Add the G1 robot to the pinned")["run"]
+
+
+def test_the_job_installs_a_verifier_new_enough_for_a_world_document():
+    """A floor, not an exact pin. Robot and simulator packages stay at the image versions."""
+    run = _step("Add the G1 robot to the pinned")["run"]
+    floors = [
+        tuple(int(part) for part in match)
+        for match in re.findall(r"livingproof-verifier>=(\d+)\.(\d+)\.(\d+)", run)
+    ]
+    assert floors and all(floor >= VERIFIER_FLOOR for floor in floors)
+    assert "livingproof-verifier==" not in run
+    assert "--upgrade-strategy only-if-needed" in run
+    assert "-c /tmp/keep-robot-sim.txt" in run
+    for name in HELD_PACKAGES:
+        assert re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", run), name
 
 
 def test_the_image_command_comes_from_the_pinned_shim_before_verify_action_runs():
@@ -72,9 +100,13 @@ def test_the_image_command_comes_from_the_pinned_shim_before_verify_action_runs(
 def test_the_robot_is_g1_and_nothing_is_mocked():
     with_ = _verify_step()["with"]
     assert with_["robot"] == "g1"
-    assert with_.get("sim", "") != "mock"
-    assert with_.get("sim", "mujoco") == "mujoco"
+    assert with_["sim"] == "mujoco"
     assert "mock" not in json.dumps(JOB).lower().replace("--no-deps", "")
+
+
+def test_removing_sim_mujoco_fails_this_guard():
+    """The job passes the registered mujoco simulator. An absent or other sim fails."""
+    assert _verify_step()["with"]["sim"] == "mujoco"
 
 
 def test_the_job_asks_for_no_more_than_contents_and_actions_read():
@@ -110,11 +142,31 @@ def test_the_config_and_descriptor_are_the_ones_the_job_runs():
     (evaluator,) = config["evaluators"]
     descriptor = json.loads((config_path.parent / evaluator["descriptor"]).read_text("utf-8"))
     assert descriptor["format"].startswith("livingproof-evaluator-implementation/")
-    # One definition to start with: the stock hallway one.
-    # No world is selected here: without a simulator the verifier ignores trial.world, and the
-    # package selects no world or scenario (tests/test_scenario_neutral_variants.py).
-    assert "world" not in config["trial"]
+    # One definition to start with: the stock one. The world document is required below.
     assert config["trial"]["name"] == "unitree-g1-stock-mujoco-hallway"
+
+
+def test_removing_the_world_document_fails_this_guard():
+    """The trial points at a world document in this repo's verifier config.
+
+    ``{id, version}`` alone is not a document. Removing the document, or the file it
+    names, fails. The id is the world the document declares.
+    """
+    config_path = ROOT / _verify_step()["with"]["config"]
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    world = config["trial"]["world"]
+    document = world["document"]
+    assert document and not Path(document).is_absolute() and ".." not in Path(document).parts
+    path = config_path.parent / document
+    assert path.is_file(), path
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    assert spec["id"] == "hallway-open"
+    assert isinstance(spec.get("content_version"), str) and spec["content_version"]
+    assert isinstance(spec.get("geometry"), list) and spec["geometry"]
+    if "id" in world:
+        assert world["id"] == spec["id"]
+    if "version" in world:
+        assert world["version"] == spec["content_version"]
 
 
 def _run_recorded_run_check(tmp_path, run_id, run_json, verdict):

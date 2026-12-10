@@ -27,9 +27,9 @@ pages, keyboard/mobile use, search, and the source SHA in `build.json`.
 
 `Robot verification gate` is the required check. It needs the `test` matrix and
 `Verify the G1 robot`. Both run on pull requests, in the merge queue and on pushes
-to `main`. The verify job records one run of the registered `g1` robot through
-verify-action. A recorded verdict is the result; the gate fails when the job does
-not record a run.
+to `main`. The verify job records one run of the registered `g1` robot in MuJoCo
+through verify-action. A recorded verdict is the result; the gate fails when the job
+does not record a run.
 
 sim-mujoco 5.x does not ship the evidence runner the old Verification Reports Action
 called. This repository no longer runs that pipeline or keeps `verifications/`

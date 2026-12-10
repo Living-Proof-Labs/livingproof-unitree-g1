@@ -57,8 +57,13 @@ def test_no_json_document_has_a_world_or_scenario_key_under_any_spelling():
     for path in _json_documents():
         found: list[str] = []
         _keys(json.loads(path.read_text(encoding="utf-8")), found)
+        relative = path.relative_to(ROOT)
+        # The verify job's config and the world document it names. The package does not
+        # read them. tests/test_verify_job.py requires the document.
+        if "verifier" in relative.parts:
+            continue
         bad = sorted({k for k in found if SELECTING_KEY.match(k)})
-        if path.relative_to(ROOT) == Path("manifest.json"):
+        if relative == Path("manifest.json"):
             bad = [key for key in bad if key != "scenarios"]
         if bad:
             offenders.append(f"{path.relative_to(ROOT)}: {bad}")
