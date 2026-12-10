@@ -17,11 +17,6 @@ on:
         required: false
         type: string
         default: ''
-      reset_history_from:
-        description: Live successful Pages RUN_ID/JOB_ID whose report history may be replaced once
-        required: false
-        type: string
-        default: ''
 # The reusable and manual release deliveries are the only production Pages writers.
 # Keep the same lock from the explicit baseline check through deploy; never nest it.
 concurrency:
@@ -31,8 +26,7 @@ permissions:
   contents: read
 jobs:
   build:
-    # actions: read lets the build download the release's report artifact and the previous
-    # Pages artifact, whose reports history the site step restores.
+    # actions: read lets the build read the release that this manual publishes.
     permissions:
       contents: read
       actions: read
@@ -58,15 +52,6 @@ jobs:
           RELEASE_METADATA: ${{ runner.temp }}/unitree-release.json
           GH_TOKEN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.release_tag != '' && github.token || '' }}
         run: python tools/docs/release_identity.py identity Living-Proof-Labs/livingproof-unitree-g1
-      - name: Authorize a one-time report history replacement
-        id: reset-history
-        if: github.event_name == 'workflow_dispatch' && inputs.reset_history_from != ''
-        timeout-minutes: 5
-        env:
-          PAGES_READ_TOKEN: ${{ github.token }}
-          PROTECTED_REF: ${{ github.ref_protected }}
-          RESET_HISTORY_FROM: ${{ inputs.reset_history_from }}
-        run: python tools/docs/reset_history.py
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12.16'
@@ -82,39 +67,6 @@ jobs:
         run: python -m unittest discover -s tools/docs/tests
       - name: Test release identity and served bytes
         run: python -m unittest discover -s tools/docs -p "test_*.py"
-      # A release publishes the reports of the Main verification reports run for the released commit. The run is
-      # chosen by a script that refuses any run that is not that commit's successful push to main.
-      - name: Choose the Main verification reports run that wrote the reports
-        id: report-run
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          RELEASE_COMMIT: ${{ github.sha }}
-        run: python tools/docs/reports_section.py select-run
-      - name: Download the verification report
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: verification-report
-          path: artifacts/verification-report
-          run-id: ${{ steps.report-run.outputs.id }}
-          github-token: ${{ github.token }}
-      # History carries over from the last Pages deployment. The section lands outside
-      # artifacts/manual, which the manual build wipes, and is added before the seal.
-      - name: Place the thresholds the report cites under media
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
-        run: python tools/docs/reports_section.py place-thresholds artifacts/verification-report
-      - name: Build the reports section
-        id: reports
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.release_tag != ''
-        uses: Living-Proof-Labs/verification-reports-action/site@eccf43c4320415819b999fa626e3d33b1253600f # v6.2.8
-        with:
-          runs-dir: artifacts/verification-report
-          output-dir: artifacts/reports-site/reports
-          evaluators: evaluators.yml
-          site-url: https://docs.livingprooflabs.com/livingproof-unitree-g1/
-          reset-history: ${{ steps.reset-history.outputs.allowed || 'false' }}
-          upload-artifact: 'false'
       - name: Stage shared docs theme
         uses: Living-Proof-Labs/living-proof-labs.github.io@67d26fa686d69dc5b726962b364dcdfc776836ed # v1.1.0
         with:
@@ -126,7 +78,6 @@ jobs:
         env:
           DOCS_BRAND_CSS: ${{ runner.temp }}/brand.css
           RELEASE_METADATA: ${{ runner.temp }}/unitree-release.json
-          REPORTS_DIR: ${{ steps.reports.outputs.reports-dir }}
       - name: Verify tested served bytes and attempt
         run: python tools/docs/release_identity.py verify artifacts/manual/html
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

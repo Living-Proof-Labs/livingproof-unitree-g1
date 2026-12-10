@@ -53,8 +53,7 @@ def test_ci_runs_the_suite_on_pull_request():
     assert "\n  pull_request:\n" in text
     assert "\n  push:\n    branches: [main]\n" in text
     assert "permissions:\n  contents: read\n" in text
-    # The top-level block, and the report job that calls the Verification Reports Action.
-    assert text.count("permissions:") == 2
+    assert text.count("permissions:") == 1
     assert "ubuntu-24.04" in text and "ubuntu-24.04-arm" in text
     assert "MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa uv run pytest tests" in text
     assert "uv run ruff check ." in text
@@ -62,12 +61,9 @@ def test_ci_runs_the_suite_on_pull_request():
     uses = re.findall(r"uses:\s*(\S+)", text)
     manual_uses = set(re.findall(r"uses:\s*(\S+)", manual))
     assert uses
-    # Every action also used by the manual workflow is pinned to the same commit there. The one
-    # reusable workflow call (the verification report) is not a step action.
+    # Every action also used by the manual workflow is pinned to the same commit there.
     calls = [u for u in uses if "/.github/workflows/" in u]
-    assert len(calls) == 1 and calls[0].startswith(
-        "Living-Proof-Labs/verification-reports-action/.github/workflows/report.yml@"
-    )
+    assert calls == []
     # The verify job (#202) adds two actions the manual workflow does not use: verify-action and
     # the livingproof image shim, each pinned by a full commit (tests/test_verify_job.py).
     assert all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", u) for u in uses if u not in calls)
@@ -89,7 +85,6 @@ def test_workflows_and_tasks_do_not_run_verification():
         "publish-manual.yml",
         "publish-pypi.yml",
         "release.yml",
-        "reports.yml",
         "test.yml",
     ]
     assert not (ROOT / "tools/repin.py").exists() and not (ROOT / "tools/pr_comment.py").exists()

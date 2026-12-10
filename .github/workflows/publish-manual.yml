@@ -2,7 +2,7 @@
 name: Publish released manual
 on:
   workflow_run:
-    workflows: [Release, Main verification reports]
+    workflows: [Release]
     types: [completed]
     branches: [main]
 permissions:
@@ -13,10 +13,8 @@ jobs:
       github.ref == 'refs/heads/main' && github.ref_protected &&
       github.event.workflow_run.head_repository.id == github.repository_id &&
       github.event.workflow_run.head_sha == github.sha &&
-      ((github.event.workflow_run.path == '.github/workflows/release.yml' &&
-        github.event.workflow_run.event == 'workflow_run') ||
-       (github.event.workflow_run.path == '.github/workflows/reports.yml' &&
-        github.event.workflow_run.event == 'push'))
+      github.event.workflow_run.path == '.github/workflows/release.yml' &&
+      github.event.workflow_run.event == 'workflow_run'
     runs-on: ubuntu-24.04
     permissions:
       contents: read

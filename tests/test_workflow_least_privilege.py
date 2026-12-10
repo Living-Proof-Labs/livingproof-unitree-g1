@@ -22,14 +22,9 @@ def test_test_workflow_is_read_only_and_uses_no_secrets():
     code = _code(TEST.read_text(encoding="utf-8"))
     top = re.search(r"^permissions:\n((?:[ \t]+.+\n?)+)", code + "\n", re.M)
     assert top is not None and top.group(1).strip() == "contents: read"
-    # The top-level block and the report job's. The report job calls the Verification Reports
-    # Action, whose comment job declares pull-requests: write, so the caller must grant it.
-    # comment stays false (checked in test_verification_workflow.py), so nothing is posted.
-    assert len(re.findall(r"^\s*permissions\s*:", code, re.M)) == 2
-    report = re.search(r"^  report:\n((?:    .*\n|\n)+)", code + "\n", re.M).group(1)
-    granted = re.search(r"^    permissions:\n((?:      .+\n)+)", report, re.M).group(1)
-    assert granted.split() == ["contents:", "read", "pull-requests:", "write"]
-    assert re.findall(r"write\S*", code) == ["write"]
+    assert len(re.findall(r"^\s*permissions\s*:", code, re.M)) == 1
+    assert "\n  report:\n" not in code
+    assert re.findall(r"write\S*", code) == []
     assert "secrets" not in code
     assert "pull_request_target" not in code and "workflow_run" not in code
     assert "persist-credentials: false" in code
@@ -72,9 +67,8 @@ def test_every_action_is_pinned_to_a_full_commit():
     assert uses
     for ref in uses:
         assert re.fullmatch(r"[\w.-]+/[\w.-]+(?:/[\w./-]+)?@[0-9a-f]{40}", ref), ref
-    # Steps only, except the one reusable workflow call that runs the verification report.
     calls = re.findall(r"^  ([\w-]+):\n(?:(?:    .*)?\n)*?    uses:", code + "\n", re.M)
-    assert calls == ["report"]
+    assert calls == []
 
 
 def test_matrix_runs_on_both_native_architectures():

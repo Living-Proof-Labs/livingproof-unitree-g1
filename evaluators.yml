@@ -1,8 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# The evaluators every verification report declares, one pinned line each:
-# owner/repo@<vX.Y.Z or 40-hex commit>/path.json. The Verification Reports Action runs
-# them and adds a card for each to the report. Scenario grades the robot, Run Integrity
-# checks the run's own records, and Health checks the robot's behaviour over the run.
-- Living-Proof-Labs/livingproof-evaluator-scenario@v1.6.0/livingproof-evaluator.json
-- Living-Proof-Labs/livingproof-evaluator-run@v1.12.0/livingproof-evaluator.json
-- Living-Proof-Labs/livingproof-evaluator-health@v1.3.0/livingproof-evaluator.json

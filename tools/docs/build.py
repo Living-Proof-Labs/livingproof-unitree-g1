@@ -16,7 +16,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from release_identity import identity as docs_identity, seal
-from reports_section import add_reports
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "artifacts/manual"
@@ -171,14 +170,7 @@ def main():
             assert target.exists(), (path, href)
             if link.fragment and target in pages:
                 assert unquote(link.fragment) in pages[target].ids, (path, href)
-    # After the page checks: the reporter's pages carry their own markup and stylesheet.
-    count = add_reports(html, os.environ.get("REPORTS_DIR") or None, release)
     seal(html, release)
-    print(
-        f"Reports section: {count} files published under reports/"
-        if count
-        else "Reports section: none in this build"
-    )
     print(
         f"PASS: {len(pages)} rendered pages, local links/fragments and brand checks; source {sha}; dirty={dirty}"
     )

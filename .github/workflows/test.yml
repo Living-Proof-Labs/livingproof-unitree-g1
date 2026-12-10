@@ -32,29 +32,7 @@ jobs:
         run: uv sync --locked --python python3
       - name: Test
         run: MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa uv run pytest tests
-      # The pin comments must name the real tag of their commit. This test needs the network
-      # (a read-only git ls-remote of the Action), so the step above, which runs without it,
-      # skips it. Here it runs with the network on and a skip fails the step, so all three
-      # pins carrying the same wrong # vX.Y.Z comment cannot pass CI.
-      - name: Action pin comments name the real tags
-        env:
-          LIVINGPROOF_NETWORK: '1'
-        run: |
-          set -euo pipefail
-          uv run pytest -q -rs "tests/test_verification_workflow.py::test_each_action_comment_tag_resolves_to_the_pinned_commit" | tee "$RUNNER_TEMP/action-pins.txt"
-          ! grep -qi skipped "$RUNNER_TEMP/action-pins.txt"
-      # The world-graded locks' Scenario evaluator pin, read from the verifier the pinned Action
-      # runs (network on). A skip fails the step. It runs the whole file, so every network test
-      # there runs (#144). The exact verifier/reporter match against the Action's smoke lock was
-      # removed because it blocked every Renovate Action bump (#181).
-      - name: Locks name the pinned Action's releases
-        env:
-          LIVINGPROOF_NETWORK: '1'
-        run: |
-          set -euo pipefail
-          uv run pytest -q -rs tests/test_verification_lock_pins.py | tee "$RUNNER_TEMP/lock-pins.txt"
-          ! grep -qi skipped "$RUNNER_TEMP/lock-pins.txt"
-      # The remaining network-gated tests: the docs brand lock against the real guidelines
+      # Network-gated tests: the docs brand lock against the real guidelines
       # release, the recorded shared release interface and the release-gate pin at the pinned
       # guidelines tag (#149). A skip fails the step, and test_network_tests_in_ci.py fails if a
       # network test is in no step. The brand-lock test reads the GitHub REST API, and hosted
@@ -72,46 +50,6 @@ jobs:
         run: uv run ruff check . && uv run ruff format --check .
       - name: Build and exercise both candidate G1 archives
         run: bash tools/check_distributions.sh build "$RUNNER_TEMP/g1-candidate"
-  report:
-    if: github.event_name != 'push'
-    name: Verification report
-    # The Verification Reports Action runs every definition under verifications/ against this
-    # commit and uploads the reports as the `verification-report` artifact. A robot FAIL grade
-    # is the result, not a CI failure; only a run that cannot write a report fails this job.
-    # The Action's comment job declares pull-requests: write, which a caller must grant.
-    # comment stays false, so nothing is ever posted.
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: Living-Proof-Labs/verification-reports-action/.github/workflows/report.yml@eccf43c4320415819b999fa626e3d33b1253600f # v6.2.8
-    with:
-      definitions: verifications/*.toml
-      evaluators: evaluators.yml
-  reports-site:
-    if: github.event_name != 'push'
-    name: Reports section
-    # Builds the section a release publishes, from this run's own report artifact, so a report
-    # that cannot be published fails here and not at the release. History is restored only when
-    # a release deploys. A pull request run uploads the section as an artifact.
-    needs: report
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: verification-report
-          path: artifacts/verification-report
-      - name: Place the thresholds the report cites under media
-        run: python3 tools/docs/reports_section.py place-thresholds artifacts/verification-report
-      - uses: Living-Proof-Labs/verification-reports-action/site@eccf43c4320415819b999fa626e3d33b1253600f # v6.2.8
-        with:
-          runs-dir: artifacts/verification-report
-          output-dir: artifacts/reports-site/reports
-          evaluators: evaluators.yml
-          restore-history: 'false'
-          site-url: https://docs.livingprooflabs.com/livingproof-unitree-g1/
   verify:
     name: Verify the G1 robot
     # Records one verifier run of the g1 robot (livingproof.robots, PR 200) through verify-action in
@@ -197,21 +135,13 @@ jobs:
   verification-gate:
     name: Robot verification gate
     if: always()
-    needs: [test, report, reports-site, verify]
+    needs: [test, verify]
     runs-on: ubuntu-24.04
     steps:
-      - name: Require the complete test matrix, a written report, a publishable section and a recorded G1 run
+      - name: Require the complete test matrix and a recorded G1 run
         env:
-          EVENT_NAME: ${{ github.event_name }}
           TEST_RESULT: ${{ needs.test.result }}
-          REPORT_RESULT: ${{ needs.report.result }}
-          SITE_RESULT: ${{ needs.reports-site.result }}
           VERIFY_RESULT: ${{ needs.verify.result }}
         run: |
           test "$TEST_RESULT" = success
           test "$VERIFY_RESULT" = success
-          if [ "$EVENT_NAME" = push ]; then
-            test "$REPORT_RESULT" = skipped && test "$SITE_RESULT" = skipped
-          else
-            test "$REPORT_RESULT" = success && test "$SITE_RESULT" = success
-          fi

@@ -115,7 +115,6 @@ def test_the_config_and_descriptor_are_the_ones_the_job_runs():
     # package selects no world or scenario (tests/test_scenario_neutral_variants.py).
     assert "world" not in config["trial"]
     assert config["trial"]["name"] == "unitree-g1-stock-mujoco-hallway"
-    assert (ROOT / "verifications/unitree-g1-stock-mujoco-hallway.toml").is_file()
 
 
 def _run_recorded_run_check(tmp_path, run_id, run_json, verdict):
@@ -165,8 +164,7 @@ def test_the_gate_passes_with_a_recorded_fail_verdict_and_fails_without_the_job(
         assert (done.returncode == 0) is ok, verify
 
 
-def test_the_old_report_jobs_and_manual_workflow_are_left_alone():
-    assert DOC["jobs"]["report"]["uses"].startswith(
-        "Living-Proof-Labs/verification-reports-action/"
-    )
-    assert set(DOC["jobs"]) == {"test", "report", "reports-site", "verify", "verification-gate"}
+def test_the_old_report_jobs_are_not_in_the_test_workflow():
+    assert "report" not in DOC["jobs"]
+    assert "reports-site" not in DOC["jobs"]
+    assert set(DOC["jobs"]) == {"test", "verify", "verification-gate"}
