@@ -69,6 +69,10 @@ def test_the_job_runs_in_the_pinned_image_by_index_digest():
     assert "container" not in JOB  # verify-action cannot start in a container job
     # The robot wheel is added on top and does not replace the image's dependencies.
     assert "pip install --no-deps --no-index" in _step("Add the G1 robot to the pinned")["run"]
+    # The image runtime is not writable by the container user until this directory is.
+    image_build = _step("Add the G1 robot to the pinned")["run"]
+    assert ".cache/g1-model" in image_build
+    assert 'chmod 1777 "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in image_build
 
 
 def test_the_job_installs_a_verifier_new_enough_for_a_world_document():

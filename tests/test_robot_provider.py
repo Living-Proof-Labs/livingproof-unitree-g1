@@ -126,6 +126,27 @@ def test_the_distribution_proof_loads_g1_from_the_installed_wheel():
 # --- AC2: the model description matches the pinned files ----------------------------------
 
 
+def test_the_described_model_stays_inside_the_runtime_root(tmp_path):
+    """``model().path`` is a file under the runtime root the robot was given.
+
+    A path in the system temp directory is outside the prepared runtime the
+    archive check requires.
+    """
+    (tmp_path / "pins.json").write_bytes((ROOT / "pins.json").read_bytes())
+    (tmp_path / "configurations").mkdir()
+    (tmp_path / "configurations/playground.json").write_bytes(
+        (ROOT / "configurations/playground.json").read_bytes()
+    )
+    model = G1Robot(tmp_path).model()
+    path = Path(model.path)
+    assert path.is_file()
+    assert path.is_relative_to(tmp_path)
+    assert controller.MODEL_DESCRIPTION_DIR in path.relative_to(tmp_path).parents
+    assert controller.KEYFRAME in path.read_text(encoding="utf-8")
+    robot_xml, _pinned = controller.pinned(controller.MODEL, tmp_path)
+    assert path.resolve() != robot_xml.resolve()
+
+
 def test_model_sha256_is_the_digest_of_the_file_the_simulator_loads():
     """The loaded file includes the pinned robot MJCF and hashes to the digest it names."""
     model = G1Robot().model()

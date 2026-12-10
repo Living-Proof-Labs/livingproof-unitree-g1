@@ -14,7 +14,6 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-import tempfile
 from xml.sax.saxutils import quoteattr
 
 from lpl_g1 import ROOT, RUNTIME_ROOT_ENV
@@ -24,6 +23,8 @@ from lpl_g1.policy import PolicyRunner, PolicySpec, playground_joystick
 CONFIGURATION = "playground"
 POLICY = "mujoco_playground/experimental/sim2sim/onnx/g1_policy.onnx"
 MODEL = "mujoco_playground/_src/locomotion/g1/xmls/g1_mjx_feetonly.xml"
+# Written under the runtime root. The pinned robot file stays unchanged.
+MODEL_DESCRIPTION_DIR = Path(".cache") / "g1-model"
 PIN_GROUP = "playground"
 BASE_BODY = "pelvis"
 KEYFRAME = "knees_bent"
@@ -102,8 +103,8 @@ def described_model(root: Path = ROOT) -> tuple[Path, str]:
     The pinned ``g1_mjx_feetonly.xml`` has no keyframes. Playground defines ``knees_bent``
     on the scene that includes that file. This description includes the pinned file and
     adds the keyframe. A simulator that loads the returned path finds the keyframe the
-    model names. The robot file is not copied, and it does not have to be on disk yet:
-    ``model()`` describes where the prepared runtime will place it.
+    model names. The description is written under the runtime root. The pinned robot
+    file is not copied, and it does not have to be on disk yet.
     """
     robot_xml, _digest = pinned(MODEL, root)
     qpos = _numbers((*KNEES_BENT_FREE, *KNEES_BENT_POSE))
@@ -118,7 +119,7 @@ def described_model(root: Path = ROOT) -> tuple[Path, str]:
     )
     raw = body.encode("utf-8")
     digest = hashlib.sha256(raw).hexdigest()
-    directory = Path(tempfile.gettempdir()) / "livingproof-unitree-g1"
+    directory = Path(root) / MODEL_DESCRIPTION_DIR
     directory.mkdir(parents=True, exist_ok=True)
     dest = directory / f"{digest}.xml"
     if not dest.is_file() or sha256(dest) != digest:
