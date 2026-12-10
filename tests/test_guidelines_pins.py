@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""collaboration-guidelines bumps move every consumer pin together and keep the release interface.
+"""Check the independent Renovate preset and legacy release workflow pins.
 
-Proposed by Vera in the capability-verifier#72 review (guidelines bump checklist items 2, 3 and 6),
-adapted for this repository. SHARED_RELEASE_* is the floor the pinned semantic-release.yml
-must still declare, including the commit output. LIVINGPROOF_NETWORK=1 reads that workflow at
-the pinned tag and parses its full interface, and callers are checked against those parsed
-names. Update SHARED_RELEASE_* when a guidelines release drops or renames a recorded name.
+SHARED_RELEASE_* is the floor the pinned semantic-release.yml must still declare, including
+the commit output. LIVINGPROOF_NETWORK=1 reads that workflow at the caller's pin, and callers
+are checked against its parsed interface. The Renovate preset has its own release cadence.
 """
 
 from __future__ import annotations
@@ -25,7 +23,8 @@ USES = re.compile(
     rf"(?P<file>[\w.-]+\.ya?ml)@(?P<ref>\S+)\s*$",
     re.MULTILINE,
 )
-PRESET = re.compile(rf"^github>{REPO}:renovate-preset#(?P<ref>.+)$")
+PRESET_REPO = re.compile(rf"^github>{re.escape(REPO)}(?=[:#]|//|$)", re.IGNORECASE)
+LEAVES_PRESET = re.compile(rf"^github>{re.escape(REPO)}:renovate-batching/leaves#(?P<ref>{TAG})$")
 # Floor the pinned semantic-release.yml must still declare. expected-version and
 # expected-commit are parsed from that file at the pinned tag.
 SHARED_RELEASE_INPUTS = {"dry-run", "draft-release"}
@@ -73,16 +72,20 @@ def guideline_calls(text: str | None = None) -> dict[str, re.Match[str]]:
     return calls
 
 
-def preset_refs(config: dict | None = None) -> list[str]:
-    config = config or json.loads((ROOT / "renovate.json").read_text())
-    return [m.group("ref") for m in map(PRESET.match, config.get("extends", [])) if m]
+def preset_ref(config: dict) -> str:
+    refs = [entry for entry in config.get("extends", []) if PRESET_REPO.match(entry)]
+    assert len(refs) == 1, "expected exactly one Guidelines preset"
+    match = LEAVES_PRESET.fullmatch(refs[0])
+    assert match, "expected the Guidelines Leaves preset at a full release tag"
+    return match.group("ref")
 
 
-def pinned_versions(text: str | None = None, config: dict | None = None) -> set[str]:
-    refs = set(preset_refs(config))
-    if text is not None or workflow_path() is not None:
-        refs |= {match.group("ref") for match in guideline_calls(text).values()}
-    return refs
+def release_workflow_ref(text: str | None = None) -> str:
+    refs = {match.group("ref") for match in guideline_calls(text).values()}
+    assert len(refs) == 1, "expected one release for the Guidelines workflow calls"
+    (ref,) = refs
+    assert re.fullmatch(TAG, ref), f"{ref} is not a full vX.Y.Z release tag"
+    return ref
 
 
 def _job_block(text: str, job: str) -> str:
@@ -123,8 +126,7 @@ def pinned_semantic_release() -> str:
     """
     global _PINNED_SHARED
     if _PINNED_SHARED is None:
-        refs = {match.group("ref") for match in guideline_calls().values()}
-        (ref,) = refs
+        ref = release_workflow_ref()
         url = (
             f"https://raw.githubusercontent.com/{REPO}/{ref}/.github/workflows/semantic-release.yml"
         )
@@ -197,27 +199,34 @@ def _caller(with_keys: dict[str, str], output: str) -> str:
     )
 
 
-def test_every_guidelines_pin_is_a_full_release_tag():
-    refs = pinned_versions()
-    assert refs, "expected a Renovate preset pin and/or a release workflow call"
-    for ref in refs:
-        assert re.fullmatch(TAG, ref), f"{ref} is not a full vX.Y.Z release tag"
+def test_guidelines_pins_are_independently_versioned():
+    config = json.loads((ROOT / "renovate.json").read_text())
+    assert preset_ref(config)
+    assert release_workflow_ref()
+    # A newer policy-only release must not force a workflow upgrade.
+    assert preset_ref({"extends": [f"github>{REPO}:renovate-batching/leaves#v10.0.10"]}) != (
+        release_workflow_ref(_caller({}, "commit"))
+    )
 
 
-def test_workflow_call_and_renovate_preset_name_one_guidelines_release():
-    # A partial bump (one pin moved, the other left behind) fails here.
-    # Repos that only pin the preset still need exactly one release tag.
-    assert len(pinned_versions()) == 1, sorted(pinned_versions())
+@pytest.mark.parametrize("ref", ["main", "v9", "v9.21.3-rc.1"])
+def test_mutable_or_unreleased_guidelines_pins_are_rejected(ref):
+    with pytest.raises(AssertionError, match="full release tag"):
+        preset_ref({"extends": [f"github>{REPO}:renovate-batching/leaves#{ref}"]})
+    with pytest.raises(AssertionError, match="full vX.Y.Z release tag"):
+        release_workflow_ref(_caller({}, "commit").replace("@v9.9.11", f"@{ref}"))
 
 
-@pytest.mark.skipif(
-    workflow_path() is None, reason="this repository has no guidelines workflow call"
-)
-def test_mismatched_pins_are_reported():
-    text = workflow_path().read_text()
-    mutated = USES.sub(lambda m: m.group(0).replace(m.group("ref"), "v2.2.0", 1), text, count=1)
-    preset = {"extends": [f"github>{REPO}:renovate-preset#v9.2.0"]}
-    assert len(pinned_versions(mutated, preset)) == 2
+def test_second_guidelines_preset_is_rejected_even_with_a_repository_alias():
+    with pytest.raises(AssertionError, match="exactly one Guidelines preset"):
+        preset_ref(
+            {
+                "extends": [
+                    f"github>{REPO}:renovate-batching/leaves#v10.0.10",
+                    f"github>{REPO.lower()}//renovate-preset#v9.21.3",
+                ]
+            }
+        )
 
 
 @pytest.mark.skipif(
