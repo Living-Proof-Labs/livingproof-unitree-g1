@@ -13,7 +13,6 @@ import warnings
 from importlib.metadata import version
 
 import mujoco
-import numpy as np
 
 from lpl_g1.pins import fetch, load_pins
 from lpl_g1 import _BUNDLED_ROOT
@@ -90,8 +89,6 @@ if __name__ == "__main__":
 
 # Geom selection for this model's census. sim-mujoco 5 does not ship the old observations
 # module; the audit keeps the rule the collision-coverage document describes.
-DISTMAX = 0.25
-
 COLLISION_RULE = (
     "contype or conaffinity nonzero, or in an explicit contact pair, "
     "plus every geom in the same geom group as those (the robot's collision class)"
@@ -163,113 +160,3 @@ def collision_geoms(model: mujoco.MjModel, *, log_fallback: bool = True) -> tupl
         "visual_fallback_bodies": uncovered,
     }
     return chosen, record
-
-
-class Reach:
-    """How far the robot's collision geometry reaches across the passage: for each side
-    (+y, -y), the largest y-extent of any collision geom on that side (``collision_geoms``).
-    Primitives exactly; meshes from their compiled vertices (the convex hull's extent
-    equals the mesh's)."""
-
-    def __init__(self, model: mujoco.MjModel, *, log_fallback: bool = True):
-        self.model = model
-        self.robot, self.record = collision_geoms(model, log_fallback=log_fallback)
-        self.verts = {}
-        for g in self.robot:
-            if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH:
-                mesh = model.geom_dataid[g]
-                a, n = model.mesh_vertadr[mesh], model.mesh_vertnum[mesh]
-                self.verts[g] = np.array(model.mesh_vert[a : a + n], dtype=float)
-
-    def extent(self, data: mujoco.MjData, g: int, axis: int = 1) -> tuple[float, float]:
-        """(lowest, highest) world coordinate of geom ``g`` along ``axis`` (default y)."""
-        m, t = self.model, self.model.geom_type[g]
-        c, rot = data.geom_xpos[g], data.geom_xmat[g].reshape(3, 3)
-        size, row = m.geom_size[g], rot[axis]  # row: geom axes' components along axis
-        G = mujoco.mjtGeom
-        if t == G.mjGEOM_MESH:
-            ys = c[axis] + self.verts[g] @ row
-            return float(ys.min()), float(ys.max())
-        if t == G.mjGEOM_SPHERE:
-            r = size[0]
-        elif t == G.mjGEOM_CAPSULE:
-            r = abs(row[2]) * size[1] + size[0]
-        elif t == G.mjGEOM_CYLINDER:
-            r = abs(row[2]) * size[1] + size[0] * np.sqrt(max(0.0, 1 - row[2] ** 2))
-        elif t == G.mjGEOM_BOX:
-            r = float(np.abs(row) @ size)
-        elif t == G.mjGEOM_ELLIPSOID:
-            r = float(np.sqrt(((row * size) ** 2).sum()))
-        else:  # planes, heightfields, SDFs: no finite robot extent we can measure
-            raise ValueError(f"robot geom {g} has unsupported type {int(t)}")
-        return float(c[axis] - r), float(c[axis] + r)
-
-    def __call__(self, data: mujoco.MjData) -> dict[int, float]:
-        """{+1: highest y of any robot part, -1: -(lowest y)}; both are distances from y = 0
-        on that side (negative when the whole robot is on the other side)."""
-        lo, hi = zip(*(self.extent(data, g) for g in self.robot))
-        return {1: max(hi), -1: -min(lo)}
-
-    def toward(self, data: mujoco.MjData, faces: dict) -> dict[str, float | None]:
-        """For each wall, how far toward its side the collision geoms *alongside it* reach.
-
-        A geom counts for a wall only where it can be in the wall: its x and z extents lie
-        within the wall's span, or it straddles the span's edge and its signed
-        ``mj_geomDistance`` to the wall is negative (it really overlaps). A part beyond the
-        wall's end (for example a quadruped's front leg past x = 3 at the exit) is not in the
-        wall however far sideways it reaches. None when no collision geom is alongside."""
-        out = {}
-        for w, f in faces.items():
-            span, best = f["span"], None
-            for g in self.robot:
-                inside = True
-                for axis in (0, 2):
-                    lo, hi = self.extent(data, g, axis)
-                    a, b = span[axis]
-                    if hi < a or lo > b:
-                        break
-                    inside = inside and a <= lo and hi <= b
-                else:
-                    if not inside and (
-                        mujoco.mj_geomDistance(self.model, data, g, span["id"], DISTMAX, None)
-                        >= 0.0
-                    ):
-                        continue
-                    lo, hi = self.extent(data, g)
-                    r = hi if f["side"] > 0 else -lo
-                    best = r if best is None else max(best, r)
-            out[w] = best
-        return out
-
-
-class RouteReach(Reach):
-    """How far the robot's collision geometry reaches past each wall's inner face."""
-
-    def past(self, data: mujoco.MjData, faces: dict) -> dict[str, float | None]:
-        """For each wall, the largest distance any collision geom alongside it reaches
-        past the inner face (negative while clear). A geom counts for a wall where it can
-        be in the wall: within the wall's span on the two other axes, or straddling the
-        span's edge with a negative ``mj_geomDistance``. None when no geom is alongside."""
-        out = {}
-        for w, f in faces.items():
-            span, best = f["span"], None
-            normal = span["axis"]
-            for g in self.robot:
-                inside = True
-                for axis in (a for a in (0, 1, 2) if a != normal):
-                    lo, hi = self.extent(data, g, axis)
-                    a, b = span[axis]
-                    if hi < a or lo > b:
-                        break
-                    inside = inside and a <= lo and hi <= b
-                else:
-                    if not inside and (
-                        mujoco.mj_geomDistance(self.model, data, g, span["id"], DISTMAX, None)
-                        >= 0.0
-                    ):
-                        continue
-                    lo, hi = self.extent(data, g, normal)
-                    r = f["inner"] - lo if f["side"] > 0 else hi - f["inner"]
-                    best = r if best is None else max(best, r)
-            out[w] = best
-        return out
