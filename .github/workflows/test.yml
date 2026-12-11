@@ -32,6 +32,8 @@ jobs:
           fetch-depth: 0  # release tags, for the package version
       - name: Sync dependencies for the checked-out G1
         run: |
+          # The hosted runner owns its mounted checkout; trust only that path.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           /usr/bin/python3 --version
           uv --version
           uv sync --locked --python /usr/bin/python3
