@@ -104,9 +104,11 @@ jobs:
           cat > "$RUNNER_TEMP/g1-wheel/Dockerfile" <<EOF
           FROM $BASE_IMAGE
           COPY *.whl /tmp/g1/
+          # The published runtime image has no git. This proof fetches one verifier commit.
+          RUN if ! command -v git >/dev/null 2>&1; then apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*; fi
           RUN pip install --no-deps --no-index /tmp/g1/*.whl \\
            && python -c 'import importlib.metadata as m; names=("livingproof-robot", "livingproof-sim", "livingproof-sim-mujoco"); print("\\n".join(m.distribution(n).metadata["Name"] + "==" + m.distribution(n).version for n in names))' > /tmp/keep-robot-sim.txt \\
-           && pip install --upgrade-strategy only-if-needed -c /tmp/keep-robot-sim.txt 'livingproof-verifier>=11.6.0' \\
+           && pip install --upgrade-strategy only-if-needed -c /tmp/keep-robot-sim.txt 'livingproof-verifier @ git+https://github.com/Living-Proof-Labs/livingproof-verifier.git@533c67a9174bea6c6f3ffeeec5615a09b621f38c' \\
            && rm -rf /tmp/g1 /tmp/keep-robot-sim.txt \\
            && env -u LIVINGPROOF_UNITREE_G1_ROOT python -c 'import shutil, sys; from pathlib import Path; import lpl_g1; root = Path(sys.argv[1]); bundle = Path(lpl_g1.__file__).resolve().parent / "_runtime_data"; files = [path for path in bundle.rglob("*") if path.is_file()]; \
             assert files, "installed G1 wheel has no bundled runtime data"; \
