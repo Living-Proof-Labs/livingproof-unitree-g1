@@ -91,6 +91,9 @@ jobs:
       # The robot wheel is added on top and does not replace the image's dependencies. The image
       # locks verifier 11.5.0, so a released verifier at or above 11.6.0 is installed into this
       # job image. Robot and simulator packages stay at the versions already in the image.
+      # The image's prepared runtime is the previously released package. Copy this wheel's
+      # bundled data over that root and leave fetched assets in place. Importing lpl_g1 fails
+      # while LIVINGPROOF_UNITREE_G1_ROOT still names the stale tree, so the copy unsets it.
       - name: Add the G1 robot to the pinned Living Proof image
         id: image
         env:
@@ -105,6 +108,9 @@ jobs:
            && python -c 'import importlib.metadata as m; names=("livingproof-robot", "livingproof-sim", "livingproof-sim-mujoco"); print("\\n".join(m.distribution(n).metadata["Name"] + "==" + m.distribution(n).version for n in names))' > /tmp/keep-robot-sim.txt \\
            && pip install --upgrade-strategy only-if-needed -c /tmp/keep-robot-sim.txt 'livingproof-verifier>=11.6.0' \\
            && rm -rf /tmp/g1 /tmp/keep-robot-sim.txt \\
+           && env -u LIVINGPROOF_UNITREE_G1_ROOT python -c 'import shutil, sys; from pathlib import Path; import lpl_g1; root = Path(sys.argv[1]); bundle = Path(lpl_g1.__file__).resolve().parent / "_runtime_data"; files = [path for path in bundle.rglob("*") if path.is_file()]; \
+            assert files, "installed G1 wheel has no bundled runtime data"; \
+            [dest.parent.mkdir(parents=True, exist_ok=True) or shutil.copyfile(asset, dest) for asset in files for dest in [root / asset.relative_to(bundle)]]' "\$LIVINGPROOF_UNITREE_G1_ROOT" \\
            && mkdir -p "\$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model" \\
            && chmod 1777 "\$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"
           EOF
