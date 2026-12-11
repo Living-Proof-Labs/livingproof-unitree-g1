@@ -71,7 +71,6 @@ def test_ci_runs_the_suite_on_pull_request():
     """The suite runs in CI. Deleting the workflow or its pull_request trigger fails here."""
     path = ROOT / ".github/workflows/test.yml"
     text = path.read_text()
-    manual = (ROOT / ".github/workflows/manual.yml").read_text()
     assert "\n  pull_request:\n" in text
     assert "\n  push:\n    branches: [main]\n" in text
     assert "permissions:\n  contents: read\n" in text
@@ -81,20 +80,11 @@ def test_ci_runs_the_suite_on_pull_request():
     assert "uv run ruff check ." in text
     assert "uv run ruff format --check ." in text
     uses = re.findall(r"uses:\s*(\S+)", text)
-    manual_uses = set(re.findall(r"uses:\s*(\S+)", manual))
     assert uses
-    # Every action also used by the manual workflow is pinned to the same commit there.
     calls = [u for u in uses if "/.github/workflows/" in u]
     assert calls == []
-    # The verify job (#202) adds two actions the manual workflow does not use: verify-action and
-    # the livingproof image shim, each pinned by a full commit (tests/test_verify_job.py).
+    # Every action is pinned by a full commit SHA, so Renovate can bump it without a test edit.
     assert all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", u) for u in uses if u not in calls)
-    assert set(uses) - set(calls) - manual_uses == {
-        "Living-Proof-Labs/livingproof/.github/actions/system-test@f5ddac0d002bef86f94f83893fa8473b0c2eb775",
-        "Living-Proof-Labs/verify-action@1de127650a7ee23862e70c6fd5cdda26628f0601",
-    }
-    assert "actions/checkout@11d5960a326750d5838078e36cf38b85af677262" in uses
-    assert "actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065" in uses
     assert "deploy-pages" not in text
     assert text.count("upload-artifact") == 1  # the verify job's results folder only
     assert "secrets." not in text
