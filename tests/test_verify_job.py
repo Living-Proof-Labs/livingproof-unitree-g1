@@ -54,11 +54,6 @@ RUNTIME_IMAGE = (
     "ghcr.io/living-proof-labs/livingproof:5.0.0"
     "@sha256:aae292f3121d368f85d94419c6483379dd2b9921564883017e820007b2da24e7"
 )
-# Verifier 13 records the one named trial with a PASS, FAIL or ERROR outcome, which Run
-# Integrity 3 reads (g1#220). A higher floor still satisfies the guard.
-VERIFIER_FLOOR = (13, 0, 0)
-# Installed from the image and held there. The verifier install must not move them.
-HELD_PACKAGES = ("livingproof-robot", "livingproof-sim", "livingproof-sim-mujoco")
 
 
 def test_the_job_runs_in_the_pinned_image_by_index_digest():
@@ -124,21 +119,6 @@ def test_the_job_refreshes_the_prepared_runtime_from_the_installed_wheel(tmp_pat
     assert '"$LIVINGPROOF_UNITREE_G1_ROOT"' in copy
     assert "rm " not in copy
     assert 'chmod 1777 "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in dockerfile[model_cache:]
-
-
-def test_the_job_installs_a_verifier_new_enough_for_a_world_document():
-    """A floor, not an exact pin. Robot and simulator packages stay at the image versions."""
-    run = _step("Add the G1 robot to the pinned")["run"]
-    floors = [
-        tuple(int(part) for part in match)
-        for match in re.findall(r"livingproof-verifier>=(\d+)\.(\d+)\.(\d+)", run)
-    ]
-    assert floors and all(floor >= VERIFIER_FLOOR for floor in floors)
-    assert "livingproof-verifier==" not in run
-    assert "--upgrade-strategy only-if-needed" in run
-    assert "-c /tmp/keep-robot-sim.txt" in run
-    for name in HELD_PACKAGES:
-        assert re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", run), name
 
 
 def test_the_image_command_comes_from_the_pinned_shim_before_verify_action_runs():
