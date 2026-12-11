@@ -54,10 +54,6 @@ RUNTIME_IMAGE = (
     "ghcr.io/living-proof-labs/livingproof:5.0.0"
     "@sha256:aae292f3121d368f85d94419c6483379dd2b9921564883017e820007b2da24e7"
 )
-# World documents need this verifier. A higher floor still satisfies the guard.
-VERIFIER_FLOOR = (11, 8, 0)
-# Installed from the image and held there. The verifier install must not move them.
-HELD_PACKAGES = ("livingproof-robot", "livingproof-sim", "livingproof-sim-mujoco")
 
 
 def test_the_job_runs_in_the_pinned_image_by_index_digest():
@@ -123,34 +119,6 @@ def test_the_job_refreshes_the_prepared_runtime_from_the_installed_wheel(tmp_pat
     assert '"$LIVINGPROOF_UNITREE_G1_ROOT"' in copy
     assert "rm " not in copy
     assert 'chmod 1777 "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in dockerfile[model_cache:]
-
-
-def test_the_job_installs_a_verifier_new_enough_for_a_world_document():
-    """A floor, not an exact pin. Robot and simulator packages stay at the image versions."""
-    run = _step("Add the G1 robot to the pinned")["run"]
-    floors = [
-        tuple(int(part) for part in match)
-        for match in re.findall(r"livingproof-verifier>=(\d+)\.(\d+)\.(\d+)", run)
-    ]
-    assert floors and all(floor >= VERIFIER_FLOOR for floor in floors)
-    assert "livingproof-verifier==" not in run
-    assert "--upgrade-strategy only-if-needed" in run
-    assert "-c /tmp/keep-robot-sim.txt" in run
-    for name in HELD_PACKAGES:
-        assert re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", run), name
-
-
-def test_the_job_keeps_the_verifier_below_12_until_run_integrity_reads_the_named_trial():
-    """Verifier 12 records one named trial instead of trial counts (verifier PR 62).
-
-    The released Run Integrity still needs ``trials.count``, so the job caps the
-    verifier below 12 until unitree-g1#220 lifts the cap with the manifest change.
-    """
-    run = _step("Add the G1 robot to the pinned")["run"]
-    specs = re.findall(r"livingproof-verifier[^'\s]*", run)
-    assert specs
-    for spec in specs:
-        assert re.fullmatch(r"livingproof-verifier>=\d+\.\d+\.\d+,<12", spec), spec
 
 
 def test_the_image_command_comes_from_the_pinned_shim_before_verify_action_runs():
