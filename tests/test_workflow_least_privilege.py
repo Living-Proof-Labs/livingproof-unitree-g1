@@ -86,3 +86,31 @@ def test_test_yml_is_the_only_workflow_that_runs_pytest():
     )
     assert runners == ["test.yml"]
     assert not (WORKFLOWS / "verify.yml").exists()
+
+
+def test_native_checks_use_the_shared_image_and_checkout():
+    doc = yaml.load(TEST.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    native = doc["jobs"]["test"]
+    image = native["container"]["image"]
+    assert re.fullmatch(
+        r"ghcr\.io/living-proof-labs/livingproof:[0-9.]+-development@sha256:[0-9a-f]{64}",
+        image,
+    )
+    assert native["container"]["env"] == {
+        "UV_PROJECT_ENVIRONMENT": ".venv",
+        "UV_PYTHON_DOWNLOADS": "never",
+    }
+    native_code = repr(native["steps"])
+    assert all(
+        bootstrap not in native_code
+        for bootstrap in ("setup-python", "pip install uv", "apt-get", "setup-uv")
+    )
+    by_name = {step.get("name"): step for step in native["steps"]}
+    test = by_name["Test"]
+    assert test["env"]["TEST_SOURCE"] == "${{ github.event.pull_request.head.sha || github.sha }}"
+    assert 'test "$(git rev-parse HEAD)" = "$TEST_SOURCE"' in test["run"]
+    assert "assert path.is_relative_to(root)" in test["run"]
+    assert (
+        "tools/check_distributions.sh build"
+        in by_name["Build and exercise both candidate G1 archives"]["run"]
+    )

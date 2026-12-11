@@ -55,7 +55,7 @@ def test_ci_runs_the_suite_on_pull_request():
     assert "permissions:\n  contents: read\n" in text
     assert text.count("permissions:") == 1
     assert "ubuntu-24.04" in text and "ubuntu-24.04-arm" in text
-    assert "MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa uv run pytest tests" in text
+    assert "MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa uv run --no-sync pytest tests" in text
     assert "uv run ruff check ." in text
     assert "uv run ruff format --check ." in text
     uses = re.findall(r"uses:\s*(\S+)", text)
