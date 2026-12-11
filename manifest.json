@@ -1,5 +1,5 @@
 {
-  "$comment": "Robot manifest (livingproof-robot-manifest/0.1, robot-capability-specs v2.3.0). scenarios lists the scenario ids this adapter supports. source.commit is main 07ab4f6a9f880f1f61f1abf4104d64bc6f933263, the revision this declaration was written from. The cited profile, configuration and asset digests describe this committing tree, not the bytes at source.commit. A committed manifest cannot name its own commit. This file does not select a world or a scenario for a run.",
+  "$comment": "Robot manifest (livingproof-robot-manifest/0.1, robot-capability-specs v2.3.0). scenarios lists the scenario ids this package declares support for. source.commit is main 07ab4f6a9f880f1f61f1abf4104d64bc6f933263, the revision this declaration was written from. The cited profile, configuration and asset digests describe this committing tree, not the bytes at source.commit. A committed manifest cannot name its own commit. This file does not select a world or a scenario for a run. adapter.entry_point names lpl_g1.robot:make_robot.",
   "format": "livingproof-robot-manifest/0.1",
   "robot": "unitree-g1",
   "source": {
@@ -11,7 +11,7 @@
     "sha256": "97c0b52db16b80e14bc4d460488d11a78d8f6cef3b096e833e05fccb5d374f4d"
   },
   "adapter": {
-    "entry_point": "lpl_g1.adapter:ROBOT",
+    "entry_point": "lpl_g1.robot:make_robot",
     "package": "livingproof-unitree-g1"
   },
   "configurations": [

@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """The ``g1`` provider for ``livingproof.robots`` (#198): model(), control(), no simulator.
 
-Acceptance criteria 1-5 of the issue, plus the guards around them. The reference is
-``lpl_g1.reference.OnnxController``, the Playground ``play_g1_joystick.py`` loop
-(mujoco_playground 12ad7f3) that the repository already checks tick by tick.
+Acceptance criteria 1-5 of the issue, plus the guards around them.
+``tests/data/playground-reference-100.npz`` is a 100-tick trace from the deleted
+``lpl_g1.reference.OnnxController`` (the Playground ``play_g1_joystick.py`` loop,
+mujoco_playground 12ad7f3). The generator left with the legacy adapter. This test
+replays that committed trace.
 """
 
 from __future__ import annotations
@@ -29,9 +31,7 @@ from livingproof_robot import (
 from lpl_g1 import ROOT, controller
 from lpl_g1.pins import sha256
 from lpl_g1.robot import G1Robot, make_robot
-from lpl_g1.scene import build
 
-TICKS = 5
 ATOL = 1e-6  # radians. The policy runs in float32 and gravity is rebuilt from a quaternion.
 FORBIDDEN = ("mujoco", "torch", "livingproof_sim", "livingproof_sim_mujoco")
 SCENE_FILE = "mujoco_playground/_src/locomotion/g1/xmls/scene_mjx_feetonly_flat_terrain.xml"
@@ -46,49 +46,6 @@ def _expected_targets(prediction):
     """What the Playground loop writes into data.ctrl, clamped as the actuators' ctrlrange does."""
     raw = np.asarray(controller.KNEES_BENT_POSE) + 0.5 * np.asarray(prediction, dtype=np.float64)
     return np.clip(raw, _limits()[:, 0], _limits()[:, 1])
-
-
-def _record_reference(command, ticks):
-    """Run the Playground reference loop; record the sensors each policy tick reads.
-
-    Returns (recorded step observations, the loop's own raw actions).
-    """
-    from lpl_g1.reference import OnnxController
-
-    scene = build("position")
-    model = scene.model
-    data = mujoco.MjData(model)
-    key = model.key(controller.KEYFRAME).id
-    mujoco.mj_resetDataKeyframe(model, data, key)
-    policy_path, _ = controller.pinned(controller.POLICY)
-    names = controller.actuators()
-    recorded = []
-
-    class Recording(OnnxController):
-        def get_control(self, model, data):
-            if (self._counter + 1) % self._n_substeps == 0:
-                recorded.append(
-                    {
-                        "sensors": {n: data.sensor(n).data.tolist() for n in controller.SENSORS},
-                        "joints": {
-                            n: {
-                                "position": float(data.qpos[model.joint(n).qposadr[0]]),
-                                "velocity": float(data.qvel[model.joint(n).dofadr[0]]),
-                            }
-                            for n in names
-                        },
-                    }
-                )
-            super().get_control(model, data)
-
-    pol = Recording(str(policy_path), np.array(model.key_qpos[key][7:]), 0.02, 10, command)
-    mujoco.set_mjcb_control(pol.get_control)
-    try:
-        while len(pol.log) < ticks:
-            mujoco.mj_step(model, data)
-    finally:
-        mujoco.set_mjcb_control(None)
-    return recorded[:ticks], [pred for _, _, pred in pol.log[:ticks]]
 
 
 def _targets_array(targets):
@@ -109,6 +66,14 @@ def test_load_robot_g1_is_a_robot_and_a_controllable_robot():
 def test_the_entry_point_is_declared_in_the_package_metadata():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
     assert project["entry-points"]["livingproof.robots"] == {"g1": "lpl_g1.robot:make_robot"}
+
+
+def test_runtime_fetches_through_the_local_pins():
+    """Asset download stays in this package. The runtime module does not import the simulator."""
+    source = (ROOT / "src/lpl_g1/runtime.py").read_text(encoding="utf-8")
+    assert "livingproof_sim" not in source
+    assert "import mujoco" not in source and "import torch" not in source
+    assert "from lpl_g1.pins import fetch" in source
 
 
 def test_make_robot_takes_no_arguments_and_returns_a_fresh_robot():
@@ -170,8 +135,8 @@ def test_model_fields_describe_the_playground_g1():
 
 
 def test_model_names_exist_in_the_pinned_mjcf_in_actuator_order():
-    scene = build("position")
-    compiled = scene.model
+    scene_path, _ = controller.pinned(SCENE_FILE)
+    compiled = mujoco.MjModel.from_xml_path(str(scene_path))
     actuators = tuple(compiled.actuator(i).name for i in range(compiled.nu))
     model = G1Robot().model()
     assert model.actuators == actuators
@@ -226,42 +191,36 @@ def test_the_policy_joints_are_the_actuators_and_the_clamps_come_from_the_profil
     assert spec.history == 1 and spec.actuation == "position"
 
 
-# --- AC3: control equals the Playground reference loop ------------------------------------
+# --- AC3: control equals the committed Playground reference trace ------------------------
 
 
-def test_control_equals_the_reference_loop_on_its_first_five_policy_ticks():
-    command = (0.5, 0.0, 0.0)
-    recorded, actions = _record_reference(command, TICKS)
-    assert len(recorded) == len(actions) == TICKS
-    robot = G1Robot()
-    for tick, (sensors, action) in enumerate(zip(recorded, actions)):
-        targets = robot.control(sensors, {"velocity_command": list(command)})
-        got, want = _targets_array(targets), _expected_targets(action)
-        assert np.abs(got - want).max() <= ATOL, f"tick {tick}"
+def _observation(row):
+    """Rebuild one step observation from a committed reference-trace row."""
+    names = controller.actuators()
+    default = np.asarray(controller.KNEES_BENT_POSE)
+    return {
+        "sensors": {
+            "local_linvel_pelvis": row[0:3].tolist(),
+            "gyro_pelvis": row[3:6].tolist(),
+            "orientation_pelvis": _quaternion_with_gravity(row[6:9]).tolist(),
+        },
+        "joints": {
+            n: {"position": float(p), "velocity": float(v)}
+            for n, p, v in zip(names, row[12:41] + default, row[41:70])
+        },
+    }
 
 
 def test_control_equals_the_committed_reference_trace_over_100_ticks():
-    """tests/data/playground-reference-100.npz is the reference loop's own log (see
-    test_playground_exact.py). Its observation rows hold the sensor numbers, so rebuild the
-    step observation from each row; the IMU orientation is any quaternion with that gravity."""
+    """The observation rows hold the sensor numbers. The IMU orientation is any quaternion
+    with that gravity. The generator that stepped MuJoCo left with the legacy adapter."""
     trace = np.load(ROOT / "tests/data/playground-reference-100.npz")
-    names = controller.actuators()
-    default = np.asarray(controller.KNEES_BENT_POSE)
     robot = G1Robot()
     worst = 0.0
     for row, action in zip(trace["obs"], trace["actions"]):
-        sensors = {
-            "sensors": {
-                "local_linvel_pelvis": row[0:3].tolist(),
-                "gyro_pelvis": row[3:6].tolist(),
-                "orientation_pelvis": _quaternion_with_gravity(row[6:9]).tolist(),
-            },
-            "joints": {
-                n: {"position": float(p), "velocity": float(v)}
-                for n, p, v in zip(names, row[12:41] + default, row[41:70])
-            },
-        }
-        got = _targets_array(robot.control(sensors, {"velocity_command": row[9:12].tolist()}))
+        got = _targets_array(
+            robot.control(_observation(row), {"velocity_command": row[9:12].tolist()})
+        )
         worst = max(worst, np.abs(got - _expected_targets(action)).max())
     assert worst <= ATOL
 
@@ -280,8 +239,8 @@ def _quaternion_with_gravity(gravity):
 
 @pytest.fixture(scope="module")
 def sensors():
-    recorded, _ = _record_reference((0.0, 0.0, 0.0), 1)
-    return recorded[0]
+    trace = np.load(ROOT / "tests/data/playground-reference-100.npz")
+    return _observation(trace["obs"][0])
 
 
 def test_zero_and_forward_commands_give_different_targets_on_the_same_sensors(sensors):
@@ -332,10 +291,26 @@ def test_importing_the_robot_in_a_fresh_interpreter_loads_no_simulator_or_torch(
     assert json.loads(done.stdout.splitlines()[-1]) == []
 
 
-def test_the_forbidden_modules_are_really_importable_here():
-    """The fresh-interpreter check above only means something where those packages exist."""
-    code = "import mujoco, torch, livingproof_sim_mujoco"
-    done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
+def test_mujoco_is_installed_and_the_simulator_package_is_not():
+    """The fresh-interpreter check is meaningful for mujoco, which the tests compile with.
+
+    ``livingproof_sim_mujoco`` and torch are not installed. A provider import of either
+    fails the fresh-interpreter check, and this check fails if the suite starts depending
+    on the simulator.
+    """
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            "import importlib.util; "
+            "assert importlib.util.find_spec('mujoco') is not None; "
+            "assert importlib.util.find_spec('livingproof_sim_mujoco') is None; "
+            "assert importlib.util.find_spec('torch') is None",
+        ],
+        capture_output=True,
+        text=True,
+    )
     assert done.returncode == 0, done.stderr
 
 

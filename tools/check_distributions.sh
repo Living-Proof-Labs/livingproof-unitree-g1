@@ -34,7 +34,6 @@ version=${version%-py3-none-any.whl}
 tmp=$(mktemp -d)
 tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf -- "$tmp"' EXIT
-export MUJOCO_GL=${MUJOCO_GL:-osmesa} PYOPENGL_PLATFORM=${PYOPENGL_PLATFORM:-osmesa}
 unset LIVINGPROOF_UNITREE_G1_ROOT PYTHONPATH
 (
   cd "$dist"
@@ -48,13 +47,10 @@ for archive in "${wheels[0]}" "${sdists[0]}"; do
   check=$(mktemp -d "$tmp/installed.XXXXXXXX")
   envdir="$check/env"
   runtime="$check/runtime"
-  # The report checkout keeps its Git runner source. Distribution consumers use
-  # this separately reviewed public CPU closure, identical in build and verify.
+  # Runtime dependencies from this repository's lock. No simulator, torch or CPU index.
   uv --no-config venv --python python3 "$envdir"
-  uv --no-config pip sync --python "$envdir/bin/python" --require-hashes \
-    --index-url https://pypi.org/simple \
-    --extra-index-url https://download.pytorch.org/whl/cpu \
-    --index-strategy unsafe-best-match "$repo/tools/package-proof-requirements.txt"
+  UV_PROJECT_ENVIRONMENT="$envdir" uv --no-config sync --project "$repo" \
+    --locked --no-dev --no-install-project
   uv --no-config pip install --no-deps --python "$envdir/bin/python" "$archive"
   uv --no-config pip check --python "$envdir/bin/python"
   (
@@ -64,23 +60,25 @@ for archive in "${wheels[0]}" "${sdists[0]}"; do
       "$repo" "$seed" "$runtime" "$version" "$mode" <<'PY'
 import importlib.metadata as metadata
 import json
+import math
 from pathlib import Path
 from shutil import copytree
 import sys
 
 import lpl_g1
-from lpl_g1.adapter import ROBOT
-from lpl_g1.reference import run
 from lpl_g1 import pins
 
 repo, seed, runtime = map(Path, sys.argv[1:4])
 version, mode = sys.argv[4:]
 assert metadata.version("livingproof-unitree-g1") == version
 assert not Path(lpl_g1.__file__).resolve().is_relative_to(repo)
-assert lpl_g1.ROOT == ROBOT.root == runtime
-if sys.platform == "linux":
-    assert metadata.version("torch").endswith("+cpu")
-assert metadata.distribution("livingproof-sim-mujoco").read_text("direct_url.json") is None
+assert lpl_g1.ROOT == runtime
+for name in ("livingproof-sim-mujoco", "torch", "imageio"):
+    try:
+        metadata.distribution(name)
+    except metadata.PackageNotFoundError:
+        continue
+    raise SystemExit(f"{name} is installed")
 assert all(
     (runtime / r).read_bytes() == (repo / r).read_bytes()
     for r in ("robot.json", "manifest.json", "runner.json", "pins.json")
@@ -91,7 +89,6 @@ for rel in {Path(*Path(group["dest"]).parts[:2]) for group in groups}:
         copytree(seed / rel, runtime / rel, dirs_exist_ok=True)
 verified = pins.fetch(runtime)
 assert len(verified) == sum(len(group["files"]) for group in groups)
-assert ROBOT.robot()["id"] == "unitree-g1"
 from livingproof_robot import ControllableRobot, Robot, available_robots, load_robot
 
 assert "g1" in available_robots()
@@ -100,21 +97,24 @@ assert isinstance(g1, Robot) and isinstance(g1, ControllableRobot)
 g1_model = g1.model()
 assert Path(g1_model.path).is_file() and g1_model.sha256 == pins.sha256(Path(g1_model.path))
 assert Path(g1_model.path).is_relative_to(runtime)
-assert set(g1.control({"sensors": {"local_linvel_pelvis": [0.0] * 3, "gyro_pelvis": [0.0] * 3,
-                                   "orientation_pelvis": [1.0, 0.0, 0.0, 0.0]},
-                       "joints": {n: {"position": 0.0, "velocity": 0.0} for n in g1_model.actuators}},
-                      {})) == set(g1_model.actuators)
-print("Installed G1 resolved as load_robot('g1') and returned targets for every actuator.")
+sensors = {
+    "sensors": {
+        "local_linvel_pelvis": [0.0, 0.0, 0.0],
+        "gyro_pelvis": [0.0, 0.0, 0.0],
+        "orientation_pelvis": [1.0, 0.0, 0.0, 0.0],
+    },
+    "joints": {name: {"position": 0.0, "velocity": 0.0} for name in g1_model.actuators},
+}
+targets = g1.control(sensors, {"velocity_command": [0.2, 0.0, 0.0]})
+assert list(targets) == list(g1_model.actuators)
+assert len(targets) == 29
+assert all(type(value) is float and math.isfinite(value) for value in targets.values())
+print("Installed G1 resolved as load_robot('g1') and returned 29 finite actuator targets.")
 configurations = json.loads((runtime / "manifest.json").read_text())["configurations"]
 assert {entry["name"] for entry in configurations} == {"stock", "playground"}
 for entry in configurations:
-    name = entry["name"]
     rel = entry["path"]
     assert (runtime / rel).read_bytes() == (repo / rel).read_bytes()
-    result = run(name, (0.5, 0.0, 0.0), 100)
-    assert result["passed"], result
-    assert result["configuration_sha256"] == entry["sha256"]
-    print(f"Installed {name} controller matched its first policy tick and 100-tick reference.")
 PY
   )
   # Only the pinned runtime bytes are reused; each archive gets its own fresh environment.

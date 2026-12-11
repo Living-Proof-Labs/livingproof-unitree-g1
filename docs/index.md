@@ -1,12 +1,13 @@
 # Unitree G1
 
 This manual describes the Living Proof Labs Unitree G1 robot package: the
-pinned model, the published controllers and the MuJoCo adapter. Start with the
+pinned model, the published controllers and the `g1` robot provider. Start with the
 [guide](guide.md) for installation, configuration and commands.
 
-The package runs in MuJoCo. Living Proof Labs does not train the controllers.
-The adapter does not select a world or a scenario, and it does not grade.
-Its robot manifest declares which scenarios the adapter supports.
+Living Proof Labs does not train the controllers. The package does not import
+a simulator, and it does not grade. Physics and world translation stay with
+the simulator that loads the robot by name. Its robot manifest declares which
+scenarios this package records support for.
 
 - [Documentation home](https://docs.livingprooflabs.com/)
 - [Guide and quickstart](guide.md#tasks)
@@ -17,6 +18,7 @@ Its robot manifest declares which scenarios the adapter supports.
 - [Version and source](version.md)
 
 Use Documentation home to discover the simulator, capability specifications,
-verifier and reporter manuals. This package pins the simulator release its
-adapter tests import. The earlier verification results are kept in the
+verifier and reporter manuals. The recorded MuJoCo run uses the simulator
+already in the shared livingproof image. This package does not depend on it.
+The earlier verification results are kept in the
 archived [livingproof-verification reports](https://docs.livingprooflabs.com/livingproof-verification/reports/index.html).
