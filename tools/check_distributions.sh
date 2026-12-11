@@ -73,7 +73,7 @@ version, mode = sys.argv[4:]
 assert metadata.version("livingproof-unitree-g1") == version
 assert not Path(lpl_g1.__file__).resolve().is_relative_to(repo)
 assert lpl_g1.ROOT == runtime
-for name in ("livingproof-sim-mujoco", "torch", "imageio"):
+for name in ("livingproof-sim-mujoco", "mujoco", "torch", "imageio"):
     try:
         metadata.distribution(name)
     except metadata.PackageNotFoundError:

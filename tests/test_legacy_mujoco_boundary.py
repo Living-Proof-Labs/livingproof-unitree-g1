@@ -31,6 +31,8 @@ LEGACY_MODULES = (
     "collision_audit.py",
 )
 SIMULATOR = "livingproof-sim-mujoco"
+# Physics libraries stay off the robot runtime. mujoco may remain a dev test tool.
+SIMULATOR_ONLY = ("mujoco", "livingproof-sim", SIMULATOR)
 # Left with the adapter. The provider does not import them.
 RETIRED = ("torch", "imageio")
 SIMULATOR_IMPORTS = {"livingproof_sim_mujoco", "livingproof_sim", "mujoco", "torch"}
@@ -78,6 +80,24 @@ def test_the_simulator_is_not_a_project_dependency():
     assert SIMULATOR not in locked
     for retired in RETIRED:
         assert retired not in locked
+
+
+def test_simulator_only_packages_stay_out_of_runtime_dependencies():
+    """mujoco stays a dev-only test tool; the robot runtime never requires a simulator."""
+    runtime = _requirement_names(_project()["project"]["dependencies"])
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    (package,) = [item for item in lock["package"] if item["name"] == "livingproof-unitree-g1"]
+    locked_runtime = [dep["name"] for dep in package.get("dependencies", [])]
+    for name in SIMULATOR_ONLY:
+        assert name not in runtime
+        assert name not in locked_runtime
+
+
+def test_the_distribution_check_refuses_mujoco():
+    """The clean wheel install fails if mujoco is installed beside the provider."""
+    script = (ROOT / "tools/check_distributions.sh").read_text(encoding="utf-8")
+    refusal = script.split("for name in (", 1)[1].split(")", 1)[0]
+    assert '"mujoco"' in refusal
 
 
 def test_there_is_no_legacy_adapter_entry_point():
