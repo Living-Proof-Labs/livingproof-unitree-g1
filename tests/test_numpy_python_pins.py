@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The numpy floor stays resolvable without freezing today's version.
 
-``requires-python`` is ``>=3.12`` because sim-mujoco 5.x requires it, so there is one
+``requires-python`` is ``>=3.12``, so there is one
 numpy floor, ``>=2.5.4``, and no ``python_version < '3.12'`` line. pyproject declares
 a ``>=`` floor (#174); ``uv.lock`` repeats it, and the locked package is at or above it.
 """

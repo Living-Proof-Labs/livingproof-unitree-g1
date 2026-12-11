@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Every `task <name>` the README, docs and profiles cite is a task in Taskfile.yml.
+"""Every `task <name>` the README and docs cite is a task in Taskfile.yml.
 
-A citation is a code span starting with `task ` or a profile ``ref`` that starts with it.
+A citation is a markdown code span starting with `task `. Configuration profiles
+and ``robot.json`` still name the historical measurement tasks that produced
+their numbers. Those files keep their published bytes, so those refs are not
+live tasks.
 """
 
 import re
@@ -19,7 +22,6 @@ def _tasks() -> set[str]:
 def test_cited_tasks_exist():
     tasks = _tasks()
     sources = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
-    sources += sorted((ROOT / "configurations").glob("*.json"))
     missing = []
     for path in sources:
         for name in re.findall(

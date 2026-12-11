@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Review of livingproof-unitree-g1#37: release source archives and a missing start place.
+"""A GitHub release source tarball has no ``.git``.
 
-1. A GitHub release "Source code" tarball has no ``.git``. With setuptools-scm's
-   ``.git_archival.txt`` (export-subst) it still builds the tag's version, not 0.0.0.
-2. A start place the composed world does not have stops the trial as the simulator
-   does: ``INCOMPATIBLE``, no trial recorded, naming the place, with no advice to
-   compose a world the simulator has already composed. No trial starts at the origin.
+With hatch-vcs and ``.git_archival.txt`` (export-subst) it still builds the tag's
+version, not 0.0.0. The legacy start-place check used the 3.x adapter and the
+simulator, which this package no longer imports.
 """
 
 import re
@@ -18,10 +16,6 @@ from pathlib import Path
 import pytest
 
 from lpl_g1 import ROOT
-from lpl_g1.adapter import ROBOT
-from world_spec import pose_world
-
-CONFIGURATIONS = ("stock", "playground")
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -91,28 +85,3 @@ def test_release_source_archive_builds_the_tag_version(tmp_path):
     archival = (source / ".git_archival.txt").read_text()
     assert f"describe-name: v{release}" in archival, archival
     assert _wheel_version(clone, tmp_path / "from-checkout") == release
-
-
-def _composed_world() -> dict:
-    """The caller supplies the world spec. sim-mujoco 5 vendors none."""
-    return pose_world()
-
-
-def test_start_place_missing_from_the_composed_world_is_incompatible():
-    from livingproof_sim_mujoco import compose
-
-    world = _composed_world()
-    for name in CONFIGURATIONS:
-        _model, data, _ctrl, _walls = compose.place(ROBOT, name, world, "spawn-entrance")
-        assert data.qpos[0] < -1.0, "a real place still starts there"
-        with pytest.raises(SystemExit) as caught:
-            compose.place(ROBOT, name, world, "spawn-nowhere")
-        text = str(caught.value)
-        assert text == str(caught.value.code)
-        assert text.startswith("INCOMPATIBLE: start place 'spawn-nowhere'"), text
-        assert "No trial was recorded" in text
-        assert "place:spawn-nowhere" in text
-        assert "compose the world first" not in text.lower()
-        assert not text.startswith('"'), "str() of the error is the message, not its repr"
-        # Callers that caught the earlier KeyError still do.
-        assert isinstance(caught.value, KeyError)

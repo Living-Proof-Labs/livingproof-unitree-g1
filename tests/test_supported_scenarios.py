@@ -1,21 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The robot manifest declares the scenarios this adapter supports (spec v2.3.0).
+"""The robot manifest declares the scenarios this package records support for.
 
-The declaration is a list of scenario ids on livingproof-robot-manifest/0.1.
-It is not a world or a scenario selected for a run. walk-corner is on the list
-because the adapter drives it (``drive``, robot-capability-specs#40 step 11b).
+robot-capability-specs v2.3.0: ``scenarios`` on livingproof-robot-manifest/0.1
+names those ids. The provider does not drive them. This file is excluded from
+the scenario-name search because it contains those ids.
 """
 
 import json
 
+import pytest
+from jsonschema import Draft202012Validator
+
 from lpl_g1.pins import local, sha256
 
 from lpl_g1 import ROOT
-from lpl_g1.profiles import validate
 
 SPEC_TAG = "v2.3.0"
 SPEC_COMMIT = "57317e617014a6df97bb7fba9d92a890af8d42e5"
 ROBOT_MANIFEST_SCHEMA = "specs/robots/robot-manifest.schema.json"
+
+
+def _validate(document: dict) -> None:
+    schema = json.loads(local("specs", ROBOT_MANIFEST_SCHEMA, ROOT).read_text())
+    validator = Draft202012Validator(schema)
+    errors = sorted(validator.iter_errors(document), key=str)
+    if errors:
+        raise ValueError(
+            "robot_manifest does not match "
+            + ROBOT_MANIFEST_SCHEMA
+            + ": "
+            + "; ".join(error.message for error in errors[:5])
+        )
 
 
 def test_robot_manifest_declares_walk_hallway_and_walk_corner():
@@ -36,13 +51,16 @@ def test_robot_manifest_declares_walk_hallway_and_walk_corner():
     schema = local("specs", ROBOT_MANIFEST_SCHEMA, ROOT)
     assert schema_pin["bytes"] == schema.stat().st_size
     assert schema_pin["sha256"] == sha256(schema)
-    validate("robot_manifest", manifest)
+    _validate(manifest)
+    illegal = {**manifest, "scenarios": ["Walk-Hallway"]}
+    with pytest.raises(ValueError, match="robot_manifest"):
+        _validate(illegal)
 
     assert manifest["format"] == "livingproof-robot-manifest/0.1"
     assert manifest["robot"] == "unitree-g1"
     assert manifest["source"]["repository"] == "Living-Proof-Labs/livingproof-unitree-g1"
     assert manifest["adapter"] == {
-        "entry_point": "lpl_g1.adapter:ROBOT",
+        "entry_point": "lpl_g1.robot:make_robot",
         "package": "livingproof-unitree-g1",
     }
     profile = ROOT / manifest["profile"]["path"]

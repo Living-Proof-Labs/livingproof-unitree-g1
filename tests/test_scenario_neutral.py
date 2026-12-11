@@ -12,25 +12,15 @@ from pathlib import Path
 
 import lpl_g1
 from lpl_g1 import ROOT
-from lpl_g1.adapter import G1
+from lpl_g1.robot import G1Robot
 
 # This file names the forbidden words. The supported-scenarios test names them too,
 # because it has to say which id is declared and which is not.
 ALLOW = {
-    # Audit existing measurement limits; neither path selects runtime inputs.
+    # Historical measurement audit; it does not select runtime inputs.
     Path("docs/collision-coverage.md"),
-    Path("tests/test_collision_coverage.py"),
-    # Exact released inputs for adapter-only regression tests; not runtime selection.
-    Path("tests/test_shared_traversals.py"),
-    Path("tests/data/reuse/world.json"),
-    Path("tests/data/reuse/release.json"),
-    Path("tests/data/reuse/left.json"),
-    Path("tests/data/reuse/right.json"),
-    Path("tests/data/reuse/sources.json"),
     Path("tests/test_scenario_neutral.py"),
     Path("tests/test_supported_scenarios.py"),
-    # Runs the declared scenarios end to end, so it names their worlds (#40, 11b).
-    Path("tests/test_route_drive.py"),
     # The verify job's config names the stock definition (#202).
     Path("tests/test_verify_job.py"),
 }
@@ -148,9 +138,8 @@ def test_workflows_have_no_world_or_scenario_inputs():
         assert keys == [], f"{path.name} has {keys}"
 
 
-def test_adapter_does_not_offer_a_world_or_scenario():
+def test_provider_does_not_offer_a_world_or_scenario():
     package = Path(lpl_g1.__file__).parent
-    assert not hasattr(G1, "world")
+    assert not hasattr(G1Robot, "world")
     assert not (package / "scenario.py").exists()
-    assert "load_world" not in (package / "scene.py").read_text(encoding="utf-8")
-    assert "add_world" not in (package / "scene.py").read_text(encoding="utf-8")
+    assert not (package / "scene.py").exists()

@@ -106,43 +106,31 @@ def test_prepare_accepts_new_relative_destination_with_real_parents(
 
 
 def test_installed_fallback_remains_readable_but_never_runs_mutating_tools(
-    installed_data, monkeypatch, tmp_path, capsys
+    installed_data, monkeypatch, tmp_path
 ):
-    from lpl_g1 import RUNTIME_ROOT_ENV, collision_audit, reference
+    from lpl_g1 import RUNTIME_ROOT_ENV
 
     monkeypatch.delenv(RUNTIME_ROOT_ENV, raising=False)
     monkeypatch.setattr(runtime, "ROOT", installed_data)
-    monkeypatch.setattr(collision_audit, "_BUNDLED_ROOT", installed_data)
-    monkeypatch.setattr(collision_audit, "fetch", lambda *_: pytest.fail("unexpected download"))
-    monkeypatch.setattr(reference, "run", lambda *_: pytest.fail("unexpected simulation"))
 
     assert _runtime_root(installed_data, ROOT, None) == installed_data
     assert (installed_data / "robot.json").read_text() == '{"id":"unitree-g1"}\n'
+    with pytest.raises(RuntimeError, match=RUNTIME_ROOT_ENV):
+        runtime.require_writable_runtime()
+    output = tmp_path / "output.json"
     with pytest.raises(RuntimeError, match="Prepare a new external root"):
-        collision_audit.audit()
-    output = tmp_path / "reference.json"
-    with pytest.raises(SystemExit) as error:
-        reference.main(["--out", str(output)])
-    assert error.value.code == 1
-    assert RUNTIME_ROOT_ENV in capsys.readouterr().err
+        runtime.writable_output(output)
     assert not output.exists()
     assert not (installed_data / ".cache").exists()
 
 
 @pytest.mark.parametrize("location", ["bundle", "bundle-alias", "prepared-alias", "cache-alias"])
-def test_installed_audit_refuses_aliases_before_downloader(
+def test_installed_runtime_refuses_aliases_before_a_write(
     installed_data, monkeypatch, tmp_path, location
 ):
-    from lpl_g1 import RUNTIME_ROOT_ENV, collision_audit
+    from lpl_g1 import RUNTIME_ROOT_ENV
 
     monkeypatch.setattr(runtime, "_PACKAGE", installed_data.parent)
-    monkeypatch.setattr(collision_audit, "_BUNDLED_ROOT", installed_data)
-    monkeypatch.setattr(collision_audit, "fetch", lambda *_: pytest.fail("unexpected download"))
-    monkeypatch.setattr(
-        collision_audit,
-        "load_pins",
-        lambda _: {"groups": {"fixture": {"dest": ".cache/model", "files": {"asset": {}}}}},
-    )
     root = runtime.prepare(tmp_path / "prepared")
     configured = root
     if location == "bundle":
@@ -152,38 +140,26 @@ def test_installed_audit_refuses_aliases_before_downloader(
         target = installed_data if location == "bundle-alias" else root
         configured.symlink_to(target, target_is_directory=True)
     else:
-        (root / ".cache").symlink_to(installed_data, target_is_directory=True)
+        linked = root / "robot.json"
+        linked.unlink()
+        linked.symlink_to(installed_data / "robot.json")
 
     monkeypatch.setenv(RUNTIME_ROOT_ENV, str(configured))
     monkeypatch.setattr(runtime, "ROOT", configured.resolve())
     with pytest.raises((ValueError, RuntimeError), match="Unsafe|outside|external root"):
-        collision_audit.audit()
+        runtime.writable_output(root / "output.json")
     assert not (installed_data / "model").exists()
 
 
 def test_prepared_installed_tools_can_use_real_external_destinations(
     installed_data, monkeypatch, tmp_path
 ):
-    from lpl_g1 import RUNTIME_ROOT_ENV, collision_audit
+    from lpl_g1 import RUNTIME_ROOT_ENV
 
     root = runtime.prepare(tmp_path / "prepared")
     monkeypatch.setenv(RUNTIME_ROOT_ENV, str(root))
     monkeypatch.setattr(runtime, "ROOT", root)
-    monkeypatch.setattr(collision_audit, "_BUNDLED_ROOT", installed_data)
-    monkeypatch.setattr(collision_audit, "load_pins", lambda _: {"groups": {}})
-    reached = []
-
-    class DownloadReached(Exception):
-        pass
-
-    def fetch(destination):
-        reached.append(destination)
-        raise DownloadReached
-
-    monkeypatch.setattr(collision_audit, "fetch", fetch)
-    with pytest.raises(DownloadReached):
-        collision_audit.audit()
-    assert reached == [root]
+    assert runtime.require_writable_runtime() == root
     assert runtime.writable_output(root / "reference.json") == root / "reference.json"
     alias = root / "aliased.json"
     alias.symlink_to(installed_data / "robot.json")
@@ -191,7 +167,7 @@ def test_prepared_installed_tools_can_use_real_external_destinations(
         runtime.writable_output(alias)
 
 
-def test_mutating_reference_keeps_checkout_output_behavior(tmp_path, monkeypatch):
+def test_checkout_output_stays_explicit(tmp_path, monkeypatch):
     monkeypatch.setattr(runtime, "_BUNDLED_ROOT", tmp_path / "missing")
     assert runtime.require_writable_runtime() == ROOT
     assert runtime.writable_output(Path("relative.json")) == Path("relative.json")

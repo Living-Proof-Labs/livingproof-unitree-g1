@@ -96,19 +96,6 @@ than silently making the published controller's model different.
 
 ## Reproduce
 
-From a dependency-synced checkout with the pinned files fetched (the test session
-fetches and verifies them):
-
-```sh
-uv run pytest tests/test_collision_coverage.py
-uv run python -m lpl_g1.collision_audit
-```
-
-The census is machine-readable and lists each body's measurement mode, geometry
-count, direct contact eligibility, explicit pairs and fallback bodies. Its legacy
-`warnings` field is empty for the audited runner, which reports fallback at INFO. Tests
-check both configuration keyframes, straight/corner selection parity, a
-visual-only torso penetrating a measurement wall, and that the audit itself does
-not alter collision masks or pairs. Golden checks pin all five contact pairs,
-zero robot collision masks/margins/gaps and zero pair margins/gaps, and compare
-the documented body census with the compiled model.
+The census command and `tests/test_collision_coverage.py` left with the legacy
+adapter. Git history keeps them. The findings above are the record of that audit.
+The provider does not compile the model or import a simulator.

@@ -71,11 +71,11 @@ def test_the_job_runs_in_the_pinned_image_by_index_digest():
     assert "pip install --no-deps --no-index" in _step("Add the G1 robot to the pinned")["run"]
 
 
-def test_the_image_build_creates_the_model_directory_inside_the_image(tmp_path):
-    """The host shell writes the Dockerfile and must not expand the image runtime root.
+def _job_dockerfile(tmp_path) -> str:
+    """Write the job-image Dockerfile the way the host step does, without Docker.
 
     ``set -u`` on the host step fails if ``$LIVINGPROOF_UNITREE_G1_ROOT`` is expanded
-    there. The image shell expands it while creating ``.cache/g1-model``.
+    there. The image shell expands it.
     """
     run = _step("Add the G1 robot to the pinned")["run"]
     script = "\n".join(line for line in run.splitlines() if not line.strip().startswith("docker "))
@@ -90,10 +90,39 @@ def test_the_image_build_creates_the_model_directory_inside_the_image(tmp_path):
     (tmp_path / "g1-wheel").mkdir()
     done = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
-    dockerfile = (tmp_path / "g1-wheel" / "Dockerfile").read_text(encoding="utf-8")
+    return (tmp_path / "g1-wheel" / "Dockerfile").read_text(encoding="utf-8")
+
+
+def test_the_image_build_creates_the_model_directory_inside_the_image(tmp_path):
+    """The host shell writes the Dockerfile and must not expand the image runtime root.
+
+    The image shell expands it while creating ``.cache/g1-model``.
+    """
+    dockerfile = _job_dockerfile(tmp_path)
     assert 'mkdir -p "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in dockerfile
     assert 'chmod 1777 "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in dockerfile
-    assert env["BASE_IMAGE"] in dockerfile
+    assert RUNTIME_IMAGE in dockerfile
+
+
+def test_the_job_refreshes_the_prepared_runtime_from_the_installed_wheel(tmp_path):
+    """The base image's prepared runtime is the previous release.
+
+    After the wheel install, the job copies that wheel's bundled ``_runtime_data``
+    over ``$LIVINGPROOF_UNITREE_G1_ROOT`` and leaves fetched assets in place.
+    Importing ``lpl_g1`` fails while the variable still names the stale tree, so
+    the copy unsets it. The model-cache mkdir and chmod stay after the copy.
+    """
+    dockerfile = _job_dockerfile(tmp_path)
+    installed = dockerfile.index("pip install --no-deps --no-index")
+    refresh = dockerfile.index("env -u LIVINGPROOF_UNITREE_G1_ROOT")
+    model_cache = dockerfile.index('mkdir -p "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"')
+    assert installed < refresh < model_cache
+    copy = dockerfile[refresh:model_cache]
+    assert "_runtime_data" in copy
+    assert "shutil.copyfile" in copy
+    assert '"$LIVINGPROOF_UNITREE_G1_ROOT"' in copy
+    assert "rm " not in copy
+    assert 'chmod 1777 "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in dockerfile[model_cache:]
 
 
 def test_the_job_installs_a_verifier_new_enough_for_a_world_document():

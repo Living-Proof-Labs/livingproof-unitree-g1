@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 version: '3'
+vars:
+  DESTINATION: '{{.DESTINATION | default ".cache/g1-runtime"}}'
 env:
   MUJOCO_GL: osmesa
   PYOPENGL_PLATFORM: osmesa
 tasks:
-  reference:
-    desc: Tick-by-tick match against play_g1_joystick.py (playground) and deploy_mujoco.py + g1.yaml (stock)
-    cmds: [uv run python -m lpl_g1.reference]
-  profile:measure:
-    desc: Measure robot width, length and mass from the pinned model (robot.json dimensions)
-    cmds: [uv run python -m lpl_g1.measure]
+  runtime:
+    desc: Prepare a writable G1 runtime directory and fetch the pinned assets
+    cmds:
+      - uv run python -m lpl_g1.runtime {{.DESTINATION}} --fetch

@@ -1,48 +1,70 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The robot package publishes an adapter and configurations.
+"""The robot package registers ``g1`` and configurations.
 
-It does not grade, and it does not select a world or a scenario. The simulator
-dependency stays a released tag because the adapter tests import it.
+It does not grade, and it does not select a world or a scenario. The legacy
+MuJoCo adapter is not the entry point, and this package does not depend on
+the simulator.
 """
 
-import importlib
+import importlib.util
+from importlib.metadata import version
 import re
+import subprocess
 import tomllib
 from pathlib import Path
+
+import pytest
 
 import lpl_g1
 from lpl_g1 import ROOT
 
-TAG = re.compile(r"v\d+\.\d+\.\d+")
 
-
-def test_adapter_is_the_published_contract():
-    ref = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["livingproof"]["adapter"]
-    module, name = ref.split(":")
-    adapter = getattr(importlib.import_module(module), name)
-    assert ref == "lpl_g1.adapter:ROBOT"
-    assert adapter.id == "unitree-g1" and adapter.root == ROOT
-    assert not hasattr(adapter, "world")
-
-
-def test_simulator_dependency_is_a_released_tag():
-    """Adapter tests import livingproof-sim-mujoco. The pin is a release tag."""
+def test_declared_provider_is_the_g1_entry_point():
+    """The robot loads by name. There is no legacy adapter table."""
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    source = pyproject["tool"]["uv"]["sources"]["livingproof-sim-mujoco"]
-    assert set(source) == {"git", "tag"}
-    assert TAG.fullmatch(source["tag"])
-    assert "rev" not in source and "branch" not in source
-    uv_lock = (ROOT / "uv.lock").read_text()
-    assert f"livingproof-sim-mujoco.git?tag={source['tag']}#" in uv_lock
+    assert pyproject["project"]["entry-points"]["livingproof.robots"] == {
+        "g1": "lpl_g1.robot:make_robot"
+    }
+    assert "livingproof" not in pyproject.get("tool", {})
+    assert importlib.util.find_spec("lpl_g1.adapter") is None
 
 
 def test_robot_repository_does_no_grading():
     package = Path(lpl_g1.__file__).parent
-    assert not (package / "clearance.py").exists() and not (package / "stats.py").exists()
-    assert not (package / "scenario.py").exists() and not (package / "evidence.py").exists()
+    for name in (
+        "clearance.py",
+        "stats.py",
+        "adapter.py",
+        "scene.py",
+        "scenario.py",
+        "evidence.py",
+    ):
+        assert not (package / name).exists(), name
     for path in package.glob("*.py"):
         text = path.read_text()
         assert "def evaluate" not in text and "def grade" not in text, path.name
+
+
+def _release(text: str) -> tuple[int, int, int]:
+    return tuple(int(part) for part in re.match(r"v?(\d+)\.(\d+)\.(\d+)", text).groups())
+
+
+def test_package_version_follows_the_release_tag():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    assert "version" not in project["project"], "version must come from the release tag"
+    assert "version" in project["project"].get("dynamic", [])
+    assert project["tool"]["hatch"]["version"]["source"] == "vcs"
+    installed = version("livingproof-unitree-g1")
+    assert installed != "0.1.0"
+    tag = subprocess.run(
+        ["git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if tag.returncode != 0:
+        pytest.skip("no release tag in this checkout")
+    assert _release(installed) >= _release(tag.stdout.strip()), (installed, tag.stdout)
 
 
 def test_ci_runs_the_suite_on_pull_request():
@@ -88,7 +110,17 @@ def test_workflows_and_tasks_do_not_run_verification():
         "test.yml",
     ]
     assert not (ROOT / "tools/repin.py").exists() and not (ROOT / "tools/pr_comment.py").exists()
-    assert not (ROOT / "src/lpl_g1/fetch.py").exists()  # livingproof_sim_mujoco.pins fetches
+    assert not (ROOT / "src/lpl_g1/fetch.py").exists()
     taskfile = (ROOT / "Taskfile.yml").read_text()
-    for generic in ("setup", "fetch", "check", "test", "evidence", "repin", "stand"):
+    for generic in (
+        "setup",
+        "fetch",
+        "check",
+        "test",
+        "evidence",
+        "repin",
+        "stand",
+        "reference",
+        "profile:measure",
+    ):
         assert f"\n  {generic}:\n" not in taskfile, generic
