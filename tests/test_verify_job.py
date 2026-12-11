@@ -55,7 +55,7 @@ RUNTIME_IMAGE = (
     "@sha256:aae292f3121d368f85d94419c6483379dd2b9921564883017e820007b2da24e7"
 )
 # World documents need this verifier. A higher floor still satisfies the guard.
-VERIFIER_FLOOR = (11, 6, 0)
+VERIFIER_FLOOR = (11, 8, 0)
 # Installed from the image and held there. The verifier install must not move them.
 HELD_PACKAGES = ("livingproof-robot", "livingproof-sim", "livingproof-sim-mujoco")
 
