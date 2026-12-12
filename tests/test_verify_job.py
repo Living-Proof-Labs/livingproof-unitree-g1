@@ -89,7 +89,11 @@ def test_the_image_build_creates_the_model_directory_inside_the_image(tmp_path):
     dockerfile = _job_dockerfile(tmp_path)
     assert 'mkdir -p "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in dockerfile
     assert 'chmod 1777 "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in dockerfile
-    assert re.search(r"^FROM ghcr\.io/living-proof-labs/livingproof:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$", dockerfile, re.M)
+    assert re.search(
+        r"^FROM ghcr\.io/living-proof-labs/livingproof:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$",
+        dockerfile,
+        re.M,
+    )
 
 
 def test_the_job_refreshes_the_prepared_runtime_from_the_installed_wheel(tmp_path):
