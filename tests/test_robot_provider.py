@@ -329,7 +329,7 @@ def test_capabilities_apply_and_observe():
     assert [(c.name, c.version) for c in robot.capabilities()] == [("locomotion", "1.0")]
     assert robot.apply({"velocity_command": [0.0, 0.0, 0.0]}) is None
     first = robot.observe()
-    assert first.time_s == 0.0 and first.values == {"targets": {}, "tick": 0}
+    assert first.time_s == 0.0 and first.values == {"actuator_targets": {}, "tick": 0}
 
 
 def test_observe_returns_the_last_targets_and_tick(sensors):
@@ -338,8 +338,8 @@ def test_observe_returns_the_last_targets_and_tick(sensors):
     robot.control(sensors, {})
     seen = robot.observe()
     assert seen.values["tick"] == 2 and seen.time_s == pytest.approx(0.04)
-    assert set(seen.values["targets"]) == set(targets)
-    assert seen.values["targets"] != targets  # the second tick's targets, not the first's
+    assert set(seen.values["actuator_targets"]) == set(targets)
+    assert seen.values["actuator_targets"] != targets  # the second tick's targets, not the first's
 
 
 def test_targets_are_keyed_by_actuator_name_and_clamped_to_the_profile(sensors):
@@ -451,5 +451,5 @@ def test_a_model_the_schema_rejects_is_refused(monkeypatch):
 def test_an_observation_the_schema_rejects_is_refused():
     robot = G1Robot()
     robot._targets = {"x": float("nan")}
-    with pytest.raises(RobotSchemaError, match=r"observation_values\['targets'\]\['x'\]"):
+    with pytest.raises(RobotSchemaError, match=r"observation_values\['actuator_targets'\]\['x'\]"):
         robot.observe()

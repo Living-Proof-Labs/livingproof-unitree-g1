@@ -10,3 +10,21 @@ ls_iterations: parent has 50 (default), child has 5, keeping parent value
 
 WARNING Sat Dec 12 17:01:43 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
 
+WARNING Sat Dec 12 17:16:56 2026: Attach conflict when attaching 'g1', policy is 'warning'
+iterations: parent has 100 (default), child has 3, keeping parent value
+ls_iterations: parent has 50 (default), child has 5, keeping parent value
+
+WARNING Sat Dec 12 17:16:56 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Sat Dec 12 17:17:15 2026: Attach conflict when attaching 'g1', policy is 'warning'
+iterations: parent has 100 (default), child has 3, keeping parent value
+ls_iterations: parent has 50 (default), child has 5, keeping parent value
+
+WARNING Sat Dec 12 17:17:15 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
+WARNING Sat Dec 12 17:17:26 2026: Attach conflict when attaching 'g1', policy is 'warning'
+iterations: parent has 100 (default), child has 3, keeping parent value
+ls_iterations: parent has 50 (default), child has 5, keeping parent value
+
+WARNING Sat Dec 12 17:17:26 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
+
