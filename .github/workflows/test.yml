@@ -12,7 +12,7 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     container:
-      image: ghcr.io/living-proof-labs/livingproof:6.0.5-development@sha256:6dd0061de216c3fc0ed9aa7f7ae9d154be733545368f94c67ac3a78aca17346e
+      image: ghcr.io/living-proof-labs/livingproof:7.0.0-development@sha256:81f8cf6bb5679f2c37397b71f76aae74ce5fa395da820727aa8a4f803927ce6b
       options: --user 0
       env:
         UV_PROJECT_ENVIRONMENT: .venv
@@ -99,7 +99,7 @@ jobs:
       - name: Add the G1 robot to the pinned Living Proof image
         id: image
         env:
-          BASE_IMAGE: ghcr.io/living-proof-labs/livingproof:5.0.0@sha256:aae292f3121d368f85d94419c6483379dd2b9921564883017e820007b2da24e7
+          BASE_IMAGE: ghcr.io/living-proof-labs/livingproof:7.0.0@sha256:39bcb86b03ccbf8291254e01e8bc3e9715f7ba28eb0037928318ae0817f0e5cc
           IMAGE: livingproof-g1-verify:${{ github.sha }}
         run: |
           set -euo pipefail
@@ -119,7 +119,7 @@ jobs:
           docker build --tag "$IMAGE" "$RUNNER_TEMP/g1-wheel"
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@1fb940380f551ab44dac5c761d7597b007c831aa # v6.0.5
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@8c33a7974d6ddfff5117b1efe127df5ee7bbac42 # v7.0.0
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
