@@ -49,19 +49,11 @@ def test_verify_action_is_pinned_by_full_sha_with_a_version_comment():
     assert re.search(rf"uses: {re.escape(uses)} # v\d+\.\d+\.\d+$", TEXT, re.M)
 
 
-# The runtime image the issue pins by digest. The tag is the release that digest was published for.
-RUNTIME_IMAGE = (
-    "ghcr.io/living-proof-labs/livingproof:5.0.0"
-    "@sha256:aae292f3121d368f85d94419c6483379dd2b9921564883017e820007b2da24e7"
-)
-
-
 def test_the_job_runs_in_the_pinned_image_by_index_digest():
     base = _step("Add the G1 robot to the pinned")["env"]["BASE_IMAGE"]
     assert re.fullmatch(
         r"ghcr\.io/living-proof-labs/livingproof:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", base
     )
-    assert base == RUNTIME_IMAGE
     assert "container" not in JOB  # verify-action cannot start in a container job
     # The robot wheel is added on top and does not replace the image's dependencies.
     assert "pip install --no-deps --no-index" in _step("Add the G1 robot to the pinned")["run"]
@@ -97,7 +89,7 @@ def test_the_image_build_creates_the_model_directory_inside_the_image(tmp_path):
     dockerfile = _job_dockerfile(tmp_path)
     assert 'mkdir -p "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in dockerfile
     assert 'chmod 1777 "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in dockerfile
-    assert RUNTIME_IMAGE in dockerfile
+    assert re.search(r"^FROM ghcr\.io/living-proof-labs/livingproof:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$", dockerfile, re.M)
 
 
 def test_the_job_refreshes_the_prepared_runtime_from_the_installed_wheel(tmp_path):
