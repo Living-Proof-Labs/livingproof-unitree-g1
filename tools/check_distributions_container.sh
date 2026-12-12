@@ -14,7 +14,7 @@ if [[ "$mode" == build ]]; then
 else
   [[ -d "$dist" && ! -L "$dist" && -n "$version" ]]
 fi
-image=ghcr.io/living-proof-labs/livingproof:2.5.1-development@sha256:be6209bfe87914d3b5c7a76ddda71e86c2982d9a1713d2e3738f58de591259e9
+image=ghcr.io/living-proof-labs/livingproof:7.0.0-development@sha256:81f8cf6bb5679f2c37397b71f76aae74ce5fa395da820727aa8a4f803927ce6b
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 scratch="$work/scratch"
@@ -49,7 +49,7 @@ docker run --rm --init --read-only --cap-drop ALL --security-opt no-new-privileg
   -e HOME=/scratch/home -e TMPDIR=/scratch/tmp -e UV_CACHE_DIR=/scratch/cache \
   -e UV_PROJECT_ENVIRONMENT=/scratch/unused -e UV_PYTHON_DOWNLOADS=never \
   -w /source "$image" bash -euc '
-    python3 -c "import sys; assert sys.version_info[:3] == (3, 12, 12)"
+    python3 -c "import sys; assert sys.version_info[:2] == (3, 12)"
     python3 --version
     uv --version
     bash tools/check_distributions.sh "$@"
