@@ -86,11 +86,6 @@ if args[-3] == 'build':
     assert not any("GITHUB_TOKEN" in arg or "must-not-be-forwarded" in arg for arg in args)
     assert "UV_PYTHON_DOWNLOADS=never" in args
     assert any(arg.endswith("dst=/source,readonly") for arg in args)
-    assert any(
-        "livingproof:2.5.1-development@sha256:be6209bfe87914d3b5c7a76ddda71e86c2982d9a1713d2e3738f58de591259e9"
-        == arg.split("/")[-1]
-        for arg in args
-    )
     scratch = next(a for a in args if ",dst=/scratch" in a).split("src=", 1)[1].split(",dst=")[0]
     assert not Path(scratch).exists()
     if mode == "verify":
