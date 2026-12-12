@@ -12,7 +12,7 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     container:
-      image: ghcr.io/living-proof-labs/livingproof:5.0.3-development@sha256:d530a2fea05942b7e22621e2aca7be580a94417e6443da015ae3f226d5ebae4d
+      image: ghcr.io/living-proof-labs/livingproof:6.0.3-development@sha256:b551053ae7364f783294a1c17fe07bd41bfed8df2ff349fe598e8f9c154aa49b
       options: --user 0
       env:
         UV_PROJECT_ENVIRONMENT: .venv
@@ -119,7 +119,7 @@ jobs:
           docker build --tag "$IMAGE" "$RUNNER_TEMP/g1-wheel"
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@23c06b70be71078435da57cf59d4fd77a5f62467 # v5.0.3
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@264e521f540eb939a150cb6b7ee5bd2d9beb0c2c # v6.0.2
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
