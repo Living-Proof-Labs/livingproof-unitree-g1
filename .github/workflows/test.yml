@@ -12,7 +12,7 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     container:
-      image: ghcr.io/living-proof-labs/livingproof:12.3.3-development@sha256:314c4692037bd270d7532fc75fe3ef956ea12af400ffeb474c38bfc0323b9396
+      image: ghcr.io/living-proof-labs/livingproof:15.0.0-development@sha256:d504c70565884627574a4e0e413d05534903b42df86176b114e730fc259e489a
       options: --user 0
       env:
         UV_PROJECT_ENVIRONMENT: .venv
@@ -119,13 +119,13 @@ jobs:
           docker build --tag "$IMAGE" "$RUNNER_TEMP/g1-wheel"
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@52921e49abbab8b957a0ca4aa74f8adbdd496ac7 # v12.3.3
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@7dbb5d77c0de59b6d2216604591203979d86ff1c # v15.0.1
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
       - name: Run verify-action with the g1 robot
         id: verify
-        uses: Living-Proof-Labs/verify-action@605e90362e025169161b23b29beeb475971e4498 # v1.4.1
+        uses: Living-Proof-Labs/verify-action@4966388869aad85f7db9432ebe7070cc8b04b9a1 # v1.5.1
         with:
           config: verifier/verifier.json
           output: ${{ runner.temp }}/g1-verify-results
