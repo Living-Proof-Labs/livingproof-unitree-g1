@@ -12,7 +12,7 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     container:
-      image: ghcr.io/living-proof-labs/livingproof:12.2.0-development@sha256:cabe682a3d7e6f2c937afbe5834bfe5b5ca5150035cf8aa031bbbddd84c73dfd
+      image: ghcr.io/living-proof-labs/livingproof:12.3.0-development@sha256:35f6afa7bada8818ab539abd04e211b42609d7e8ad1441add6e9958e37fb7fda
       options: --user 0
       env:
         UV_PROJECT_ENVIRONMENT: .venv
