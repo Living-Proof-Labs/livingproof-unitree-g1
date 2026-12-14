@@ -31,6 +31,8 @@ to `main`. The verify job records one closed-loop run of the registered `g1` rob
 in MuJoCo through verify-action. A recorded verdict is the result; the gate fails
 when the job does not record a run.
 
+The recorded trial is set in `verifier/verifier.json`. It runs the `walk-hallway@0.2.0` scenario in `hallway-open` 0.2.0 (a copy under `verifier/catalog`) with the G1 stock configuration profile, commanded at 0.5 m/s for the scenario's 27 s limit. The scenario evaluator grades the run alongside Run Integrity, so the run has a scenario and a PASS or FAIL verdict. The profiles are this repository's own `robot.json` and `configurations/stock.json`. The package itself still does not select a world or a scenario for a user's run.
+
 sim-mujoco 5.x does not ship the evidence runner the old Verification Reports Action
 called. This repository no longer runs that pipeline or keeps `verifications/`
 definitions. The earlier results stay available as history in the archived

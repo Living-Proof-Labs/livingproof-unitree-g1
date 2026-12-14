@@ -9,12 +9,14 @@ uses a mock robot or simulator or the archived action, and has no report step.
 """
 
 import json
+from importlib.resources import files
 import os
 import re
 import subprocess
 from pathlib import Path
 
 import yaml
+from livingproof_scenario_parameters import evaluate, read_inputs, resolve
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/test.yml"
@@ -164,9 +166,9 @@ def test_the_config_and_descriptor_are_the_ones_the_job_runs():
     config = json.loads(config_path.read_text(encoding="utf-8"))
     assert config["format"] == "livingproof-verifier-config/2.0.0"
     assert "evidence_manifest" not in config["trial"]
-    (evaluator,) = config["evaluators"]
-    descriptor = json.loads((config_path.parent / evaluator["descriptor"]).read_text("utf-8"))
-    assert descriptor["format"].startswith("livingproof-evaluator-implementation/")
+    for evaluator in config["evaluators"]:
+        descriptor = json.loads((config_path.parent / evaluator["descriptor"]).read_text("utf-8"))
+        assert descriptor["format"].startswith("livingproof-evaluator-implementation/")
     # One definition to start with: the stock one. The world document is required below.
     assert config["trial"]["name"] == "unitree-g1-stock-mujoco-hallway"
 
@@ -256,3 +258,41 @@ def test_the_old_report_jobs_are_not_in_the_test_workflow():
     assert "report" not in DOC["jobs"]
     assert "reports-site" not in DOC["jobs"]
     assert set(DOC["jobs"]) == {"test", "verify", "verification-gate"}
+
+
+def test_the_trial_names_a_scenario_that_resolves_against_its_world_and_profiles():
+    """The scenario the trial names resolves from this trial's own world and profiles.
+
+    walk-hallway@0.2.0 is for hallway-open 0.2.0. Its limits read the world, the robot profile
+    and the configuration profile this config points at, so the trial's duration and command
+    are the scenario's time limit and speed. Dropping the scenario, naming another world
+    version, or pointing at a missing profile fails.
+    """
+    config_path = ROOT / _verify_step()["with"]["config"]
+    base = config_path.parent
+    trial = json.loads(config_path.read_text(encoding="utf-8"))["trial"]
+    name, revision = trial["scenario"].split("@")
+    packaged = files("livingproof_scenario_parameters").joinpath(
+        "scenarios", name, "parameters.json"
+    )
+    spec = json.loads(packaged.read_bytes())
+    assert spec["scenario"]["revision"] == revision
+    world = json.loads((base / trial["world"]["document"]).read_text(encoding="utf-8"))
+    assert (world["id"], world["content_version"]) == (
+        spec["world"]["id"],
+        spec["world"]["content_version"],
+    )
+    documents = {
+        "world": world,
+        "robot": json.loads((base / trial["robot_profile"]).read_text(encoding="utf-8")),
+        "configuration": json.loads(
+            (base / trial["configuration_profile"]).read_text(encoding="utf-8")
+        ),
+    }
+    resolved = resolve(spec, read_inputs(spec, documents))
+    assert trial["duration_s"] == resolved["limits"]["time_limit"]
+    speed = evaluate({"parameter": "command_speed"}, spec, resolved["inputs"])
+    assert trial["command"] == {"velocity_command": [speed, 0, 0]}
+    # The scenario evaluator grades from this copy of the spec, so it is the packaged one.
+    catalog = base / trial["specs_root"] / "specs" / "scenarios" / name / "parameters.json"
+    assert catalog.read_bytes() == packaged.read_bytes()
