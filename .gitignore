@@ -9,3 +9,4 @@ artifacts/
 downloads/
 
 .venv-docs/
+MUJOCO_LOG.TXT

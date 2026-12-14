@@ -1,6 +1,0 @@
-WARNING Mon Dec 14 12:10:39 2026: Attach conflict when attaching 'g1', policy is 'warning'
-iterations: parent has 100 (default), child has 3, keeping parent value
-ls_iterations: parent has 50 (default), child has 5, keeping parent value
-
-WARNING Mon Dec 14 12:10:39 2026: Attaching a spec with an empty prefix may prevent the model from being saved correctly.
-
