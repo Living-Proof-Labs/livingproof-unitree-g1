@@ -314,3 +314,70 @@ def test_renaming_test_workflow_without_updating_release_fails():
     test_text = TEST.read_text(encoding="utf-8").replace("name: Test\n", "name: CI\n", 1)
     problems = release_gate_problems(RELEASE.read_text(encoding="utf-8"), test_text)
     assert any("workflow_run.workflows" in p for p in problems), problems
+
+
+def test_manual_previews_guards_against_fork_pull_requests():
+    previews_data = yaml.safe_load((WORKFLOWS / "manual-previews.yml").read_text(encoding="utf-8"))
+    cond = previews_data["jobs"]["publish-previews"]["if"]
+    assert isinstance(cond, str)
+    assert _eval_expr(
+        cond,
+        {
+            "github": {
+                "repository": _REPO,
+                "event": {
+                    "workflow_run": {
+                        "event": "pull_request",
+                        "head_repository": {"full_name": _REPO},
+                    }
+                },
+            }
+        },
+    )
+    for bad_ctx in (
+        {
+            "github": {
+                "repository": _REPO,
+                "event": {
+                    "workflow_run": {
+                        "event": "pull_request",
+                        "head_repository": {"full_name": "external/livingproof-unitree-g1"},
+                    }
+                },
+            }
+        },
+        {
+            "github": {
+                "repository": "external/livingproof-unitree-g1",
+                "event": {
+                    "workflow_run": {
+                        "event": "pull_request",
+                        "head_repository": {"full_name": "external/livingproof-unitree-g1"},
+                    }
+                },
+            }
+        },
+        {
+            "github": {
+                "repository": _REPO,
+                "event": {
+                    "workflow_run": {
+                        "event": "push",
+                        "head_repository": {"full_name": _REPO},
+                    }
+                },
+            }
+        },
+        {
+            "github": {
+                "repository": _REPO,
+                "event": {
+                    "workflow_run": {
+                        "event": "merge_group",
+                        "head_repository": {"full_name": _REPO},
+                    }
+                },
+            }
+        },
+    ):
+        assert not _eval_expr(cond, bad_ctx), bad_ctx
