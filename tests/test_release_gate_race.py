@@ -297,7 +297,12 @@ def test_release_workflow_separates_builder_assembly_and_gated_manual_delivery()
         "deployments": "read",
     }
     deploy = manual["jobs"]["deploy"]
-    assert deploy["permissions"] == {"contents": "read", "pages": "write", "id-token": "write"}
+    assert deploy["permissions"] == {
+        "contents": "read",
+        "actions": "read",
+        "pages": "write",
+        "id-token": "write",
+    }
     for step in deploy["steps"]:
         assert "checkout@" not in step.get("uses", "")
         assert "tools/" not in step.get("run", "")
