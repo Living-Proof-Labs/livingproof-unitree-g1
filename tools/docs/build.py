@@ -15,7 +15,7 @@ import yaml
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from release_identity import identity as docs_identity, seal
+from release_identity import identity as docs_identity, seal, tag_checkout_identity
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "artifacts/manual"
@@ -76,14 +76,24 @@ def check_brand(html, page_path, page, asset, expected_digest):
 
 
 def main():
-    release = docs_identity(ROOT, REPO.removeprefix("https://github.com/"), cached=True)
+    release = (
+        tag_checkout_identity(ROOT, REPO.removeprefix("https://github.com/"), cached=True)
+        if os.environ.get("RELEASE_TAG_CHECKOUT") == "true"
+        else docs_identity(ROOT, REPO.removeprefix("https://github.com/"), cached=True)
+    )
     label = release["label"]
     source = OUT / "source"
     shutil.rmtree(OUT, ignore_errors=True)
     shutil.copytree(ROOT / "docs", source)
     sha = run("git", "rev-parse", "HEAD")
     dirty = bool(run("git", "status", "--porcelain"))
-    identity = {"repository": REPO, "commit": sha, "dirty": dirty, "kind": "development"}
+    identity = {
+        "repository": REPO,
+        "edition": "release" if release["kind"] == "release" else "development",
+        "commit": sha,
+        "dirty": dirty,
+        "kind": "development",
+    }
     identity.update(release)
     identity["sources"] = {
         p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
