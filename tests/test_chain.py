@@ -93,6 +93,7 @@ def test_ci_runs_the_suite_on_pull_request():
 def test_workflows_and_tasks_do_not_run_verification():
     assert sorted(p.name for p in (ROOT / ".github/workflows").iterdir()) == [
         "dispatch-pypi.yml",
+        "manual-previews.yml",
         "manual.yml",
         "publish-manual.yml",
         "publish-pypi.yml",
