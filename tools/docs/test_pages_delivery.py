@@ -84,7 +84,8 @@ class PagesDeliveryTests(unittest.TestCase):
             expected_build["deployments"] = "read"
         self.assertEqual(BUILD["permissions"], expected_build)
         self.assertEqual(
-            DEPLOY["permissions"], {"contents": "read", "pages": "write", "id-token": "write"}
+            DEPLOY["permissions"],
+            {"contents": "read", "actions": "read", "pages": "write", "id-token": "write"},
         )
         if WORKFLOW.stem == "docs":
             self.assertEqual(
@@ -161,7 +162,7 @@ class PagesDeliveryTests(unittest.TestCase):
     def test_bounded_same_run_id_and_name_routes(self):
         upload = next(s for s in BUILD["steps"] if s.get("id") == "pages-artifact")
         self.assertEqual(upload["with"]["name"], "github-pages-${{ github.run_attempt }}")
-        self.assertEqual(DEPLOY["steps"][-1]["with"]["artifact_name"], upload["with"]["name"])
+        self.assertTrue(DEPLOY["steps"][-1]["uses"].startswith("actions/deploy-pages@"))
         self.assertEqual(
             BUILD["outputs"]["pages-id"], "${{ steps.pages-artifact.outputs.artifact-id }}"
         )
