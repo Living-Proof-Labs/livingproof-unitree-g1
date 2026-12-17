@@ -162,7 +162,11 @@ class PagesDeliveryTests(unittest.TestCase):
     def test_bounded_same_run_id_and_name_routes(self):
         upload = next(s for s in BUILD["steps"] if s.get("id") == "pages-artifact")
         self.assertEqual(upload["with"]["name"], "github-pages-${{ github.run_attempt }}")
-        self.assertTrue(DEPLOY["steps"][-1]["uses"].startswith("actions/deploy-pages@"))
+        shared_deploy = "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@"
+        self.assertTrue(DEPLOY["steps"][-1]["uses"].startswith(shared_deploy))
+        self.assertEqual(
+            DEPLOY["steps"][-1]["with"]["artifact_name"], "github-pages-${{ github.run_attempt }}"
+        )
         self.assertEqual(
             BUILD["outputs"]["pages-id"], "${{ steps.pages-artifact.outputs.artifact-id }}"
         )
@@ -356,7 +360,7 @@ else:
                 )
                 self.assertEqual(result.returncode == 0, sha == "a" * 40)
 
-    def test_pr_preview_upload_and_manual_previews_rebuild_use_v2_4_1(self):
+    def test_pr_preview_upload_and_manual_previews_rebuild_use_v2_4_6(self):
         build_steps = BUILD["steps"]
         pack = next(s for s in build_steps if s.get("name") == "Package PR preview artifact")
         self.assertEqual(pack["if"], "github.event_name == 'pull_request'")
@@ -367,7 +371,11 @@ else:
         assemble = step("Assemble open PR previews")
         self.assertEqual(
             assemble["uses"],
-            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@e242d29088af7929955361d6ac57ba33aa2de589",
+            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@d63892a3d2549c6e33910d9dae64e5a5d989ad8e",
+        )
+        self.assertEqual(
+            assemble["with"].get("artifact-name"),
+            "github-pages-${{ github.run_attempt }}",
         )
 
         previews = yaml.load(
@@ -385,14 +393,14 @@ else:
         rel_step = next(s for s in steps if s.get("id") == "release")
         self.assertEqual(
             rel_step["uses"],
-            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@e242d29088af7929955361d6ac57ba33aa2de589",
+            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@d63892a3d2549c6e33910d9dae64e5a5d989ad8e",
         )
         checkout = next(s for s in steps if "checkout@" in s.get("uses", ""))
         self.assertEqual(checkout["with"]["ref"], "refs/tags/${{ steps.release.outputs.tag }}")
         assemble_step = next(s for s in steps if s.get("id") == "assemble")
         self.assertEqual(
             assemble_step["uses"],
-            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@e242d29088af7929955361d6ac57ba33aa2de589",
+            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@d63892a3d2549c6e33910d9dae64e5a5d989ad8e",
         )
         self.assertEqual(
             assemble_step["with"],
@@ -400,10 +408,19 @@ else:
                 "main-dir": "artifacts/manual/html",
                 "preview-workflow": "manual.yml",
                 "output-dir": "${{ runner.temp }}/combined-site",
+                "artifact-name": "github-pages-${{ github.run_attempt }}",
             },
         )
         deploy = next(s for s in steps if s.get("id") == "deployment")
         self.assertEqual(deploy["if"], "steps.assemble.outputs.published == 'true'")
+        self.assertEqual(
+            deploy["uses"],
+            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@d63892a3d2549c6e33910d9dae64e5a5d989ad8e",
+        )
+        self.assertEqual(
+            deploy["with"].get("artifact_name"),
+            "github-pages-${{ github.run_attempt }}",
+        )
 
 
 if __name__ == "__main__":
