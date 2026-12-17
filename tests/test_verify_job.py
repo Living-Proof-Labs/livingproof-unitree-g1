@@ -8,9 +8,11 @@ step together. It never needs more than ``contents: read`` and ``actions: read``
 uses a mock robot or simulator or the archived action, and has no report step.
 """
 
+import ast
 import json
 import os
 import re
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -100,11 +102,17 @@ def test_the_job_refreshes_the_prepared_runtime_from_the_installed_wheel():
     Importing ``lpl_g1`` fails while ``LIVINGPROOF_UNITREE_G1_ROOT`` still names the
     stale tree, so the copy unsets it.
     """
-    post_install = _step("Add the G1 robot to the pinned")["with"]["post-install"]
-    assert "env -u LIVINGPROOF_UNITREE_G1_ROOT" in post_install
-    assert "_runtime_data" in post_install
-    assert "shutil.copyfile" in post_install
-    assert "/opt/livingproof-g1" in post_install
+    with_ = _step("Add the G1 robot to the pinned")["with"]
+    env_entries = dict(entry.split("=", 1) for entry in with_["env"].splitlines() if entry.strip())
+    post_install = with_["post-install"]
+    tokens = shlex.split(post_install)
+    assert tokens[:5] == ["env", "-u", "LIVINGPROOF_UNITREE_G1_ROOT", "python", "-c"]
+    assert len(tokens) == 7
+    script, dest = tokens[5], tokens[6]
+    assert dest == env_entries["LIVINGPROOF_UNITREE_G1_ROOT"] == "/opt/livingproof-g1"
+    ast.parse(script)
+    assert "_runtime_data" in script
+    assert "shutil.copyfile" in script
     assert "rm " not in post_install
 
 
@@ -114,14 +122,43 @@ def test_the_image_command_comes_from_the_pinned_shim_before_verify_action_runs(
     assert re.fullmatch(
         r"Living-Proof-Labs/livingproof/\.github/actions/system-test@[0-9a-f]{40}", shim["uses"]
     )
-    shim_match = re.search(
+    image_comments = re.findall(
+        rf"uses: {re.escape(image_step['uses'])} # (v\d+\.\d+\.\d+)$", TEXT, re.MULTILINE
+    )
+    shim_comments = re.findall(
         rf"uses: {re.escape(shim['uses'])} # (v\d+\.\d+\.\d+)$", TEXT, re.MULTILINE
     )
-    assert shim_match
+    assert image_comments and shim_comments
+    assert set(image_comments) == set(shim_comments)
     assert shim["uses"] == image_step["uses"]
     assert shim["with"]["step"] == "setup-shim"
     assert shim["with"]["image"] == "${{ steps.image.outputs.image }}"
     assert STEPS.index(image_step) < STEPS.index(shim) < STEPS.index(_verify_step())
+
+
+def test_renovate_tracks_overlay_base_image_alongside_container_and_action():
+    """Renovate must extract with.base-image so it updates in lockstep with -development."""
+    renovate = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))
+    assert "custom.regex" in renovate["enabledManagers"]
+    base = _step("Add the G1 robot to the pinned")["with"]["base-image"]
+    expected_version, expected_digest = base.split(":", 1)[1].split("@", 1)
+
+    matched = []
+    for manager in renovate.get("customManagers", []):
+        file_patterns = [re.compile(p.strip("/")) for p in manager.get("managerFilePatterns", [])]
+        if not any(p.search(".github/workflows/test.yml") for p in file_patterns):
+            continue
+        for pattern in manager.get("matchStrings", []):
+            py_pattern = pattern.replace("(?<", "(?P<")
+            for m in re.finditer(py_pattern, TEXT):
+                matched.append((manager, m.groupdict()))
+
+    assert len(matched) == 1
+    manager, groups = matched[0]
+    assert manager["depNameTemplate"] == "ghcr.io/living-proof-labs/livingproof"
+    assert manager["datasourceTemplate"] == "docker"
+    assert groups["currentValue"] == expected_version
+    assert groups["currentDigest"] == expected_digest
 
 
 def test_the_robot_is_g1_and_nothing_is_mocked():

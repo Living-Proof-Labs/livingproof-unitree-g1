@@ -70,7 +70,7 @@ jobs:
     # and uploads the results folder. The verifier reaches the robot and the simulator only by their
     # registered names. The trial's world document lives in the verifier config this job passes; the
     # robot package does not import a simulator.
-    # The pinned image ships verifier 18.0.0 and Run Integrity 3.0.10, which record and read the
+    # The pinned image ships the verifier and Run Integrity, which record and read the
     # one named trial. The job leaves the image's robot and simulator packages as they are.
     # The job passes when a run is recorded, whatever its verdict.
     # The host runs the actions and the image runs the livingproof command: a container job leaves
