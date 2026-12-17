@@ -12,7 +12,7 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     container:
-      image: ghcr.io/living-proof-labs/livingproof:15.0.1-development@sha256:5e729dd494cf61c60eb4efa6c76f39274282df7e17229d8e31c0b966534a5dd4
+      image: ghcr.io/living-proof-labs/livingproof:17.1.0-development@sha256:04a8859c4a29963f6c208f8b29d4199add89661963fa23b912bc1af01e86d937
       options: --user 0
       env:
         UV_PROJECT_ENVIRONMENT: .venv
@@ -87,36 +87,28 @@ jobs:
         with:
           python-version: '3.12.16'
       - name: Build the G1 wheel
-        run: python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/g1-wheel" .
+        run: |
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/g1-wheel" .
+          (cd "$RUNNER_TEMP/g1-wheel" && sha256sum *.whl > SHA256SUMS)
       # The robot wheel is added on top and does not replace the image's dependencies. The image
-      # ships verifier 18.0.0 (livingproof-verifier-config 2.0.0) and Run Integrity 3.0.10, so
-      # nothing else is installed into it. Robot and simulator packages stay at the versions
-      # already in the image.
+      # ships verifier and Run Integrity, so nothing else is installed into it. Robot and simulator
+      # packages stay at the versions already in the image.
       # The image's prepared runtime is the previously released package. Copy this wheel's
       # bundled data over that root and leave fetched assets in place. Importing lpl_g1 fails
       # while LIVINGPROOF_UNITREE_G1_ROOT still names the stale tree, so the copy unsets it.
       - name: Add the G1 robot to the pinned Living Proof image
         id: image
-        env:
-          BASE_IMAGE: ghcr.io/living-proof-labs/livingproof:16.0.0@sha256:39fbe74e938e54ea1a8c91eff0f03599625bcd558e2ed651e26553709e59405e
-          IMAGE: livingproof-g1-verify:${{ github.sha }}
-        run: |
-          set -euo pipefail
-          cat > "$RUNNER_TEMP/g1-wheel/Dockerfile" <<EOF
-          FROM $BASE_IMAGE
-          COPY *.whl /tmp/g1/
-          RUN pip install --no-deps --no-index /tmp/g1/*.whl \\
-           && rm -rf /tmp/g1 \\
-           && env -u LIVINGPROOF_UNITREE_G1_ROOT python -c 'import shutil, sys; from pathlib import Path; import lpl_g1; root = Path(sys.argv[1]); bundle = Path(lpl_g1.__file__).resolve().parent / "_runtime_data"; files = [path for path in bundle.rglob("*") if path.is_file()]; \
-            assert files, "installed G1 wheel has no bundled runtime data"; \
-            [dest.parent.mkdir(parents=True, exist_ok=True) or shutil.copyfile(asset, dest) for asset in files for dest in [root / asset.relative_to(bundle)]]' "\$LIVINGPROOF_UNITREE_G1_ROOT" \\
-           && mkdir -p "\$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model" \\
-           && chmod 1777 "\$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"
-          EOF
-          docker build --tag "$IMAGE" "$RUNNER_TEMP/g1-wheel"
-          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@bac6ab7971c35a651205a60919ef7ce4f36fc481 # v17.1.0
+        with:
+          step: prepare-image
+          base-image: ghcr.io/living-proof-labs/livingproof:17.1.0@sha256:42eaf22f569618ebf239dad90c9a0c9b9069c1998a5708370a65f874de4bbbd3
+          wheel-dir: ${{ runner.temp }}/g1-wheel
+          env: |
+            LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
+          post-install: env -u LIVINGPROOF_UNITREE_G1_ROOT python -c 'import shutil, sys; from pathlib import Path; import lpl_g1; root = Path(sys.argv[1]); bundle = Path(lpl_g1.__file__).resolve().parent / "_runtime_data"; files = [path for path in bundle.rglob("*") if path.is_file()]; assert files, "installed G1 wheel has no bundled runtime data"; [dest.parent.mkdir(parents=True, exist_ok=True) or shutil.copyfile(asset, dest) for asset in files for dest in [root / asset.relative_to(bundle)]]' /opt/livingproof-g1
+          writable-dirs: /opt/livingproof-g1/.cache/g1-model
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@46e46bf1a3cfc577474d026b152fdf09bc3bb2e5 # v16.0.0
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@bac6ab7971c35a651205a60919ef7ce4f36fc481 # v17.1.0
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}

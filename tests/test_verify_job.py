@@ -51,77 +51,77 @@ def test_verify_action_is_pinned_by_full_sha_with_a_version_comment():
 
 
 def test_the_job_runs_in_the_pinned_image_by_index_digest():
-    base = _step("Add the G1 robot to the pinned")["env"]["BASE_IMAGE"]
+    wheel_step = _step("Build the G1 wheel")
+    step = _step("Add the G1 robot to the pinned")
+    assert STEPS.index(wheel_step) < STEPS.index(step)
+    assert '"$RUNNER_TEMP/g1-wheel"' in wheel_step["run"]
+    assert "sha256sum *.whl > SHA256SUMS" in wheel_step["run"]
+    assert step.get("id") == "image"
+    uses = step["uses"]
     assert re.fullmatch(
-        r"ghcr\.io/living-proof-labs/livingproof:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", base
+        r"Living-Proof-Labs/livingproof/\.github/actions/system-test@[0-9a-f]{40}", uses
     )
+    uses_match = re.search(rf"uses: {re.escape(uses)} # (v\d+\.\d+\.\d+)$", TEXT, re.MULTILINE)
+    assert uses_match
+    with_ = step["with"]
+    assert with_["step"] == "prepare-image"
+    base = with_["base-image"]
+    base_match = re.fullmatch(
+        r"ghcr\.io/living-proof-labs/livingproof:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}", base
+    )
+    assert base_match
+    assert with_["wheel-dir"] == "${{ runner.temp }}/g1-wheel"
     assert "container" not in JOB  # verify-action cannot start in a container job
-    # The robot wheel is added on top and does not replace the image's dependencies.
-    assert "pip install --no-deps --no-index" in _step("Add the G1 robot to the pinned")["run"]
+    assert "Dockerfile" not in TEXT
+    assert "docker build" not in TEXT
+
+    dev_image = DOC["jobs"]["test"]["container"]["image"]
+    dev_match = re.fullmatch(
+        r"ghcr\.io/living-proof-labs/livingproof:(\d+\.\d+\.\d+)-development@sha256:[0-9a-f]{64}",
+        dev_image,
+    )
+    assert dev_match
+    assert f"v{base_match.group(1)}" == uses_match.group(1)
+    assert dev_match.group(1) == base_match.group(1)
 
 
-def _job_dockerfile(tmp_path) -> str:
-    """Write the job-image Dockerfile the way the host step does, without Docker.
-
-    ``set -u`` on the host step fails if ``$LIVINGPROOF_UNITREE_G1_ROOT`` is expanded
-    there. The image shell expands it.
-    """
-    run = _step("Add the G1 robot to the pinned")["run"]
-    script = "\n".join(line for line in run.splitlines() if not line.strip().startswith("docker "))
-    env = {
-        **os.environ,
-        "BASE_IMAGE": _step("Add the G1 robot to the pinned")["env"]["BASE_IMAGE"],
-        "IMAGE": "livingproof-g1-verify:test",
-        "RUNNER_TEMP": str(tmp_path),
-        "GITHUB_OUTPUT": str(tmp_path / "github-output"),
-    }
-    env.pop("LIVINGPROOF_UNITREE_G1_ROOT", None)
-    (tmp_path / "g1-wheel").mkdir()
-    done = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
-    assert done.returncode == 0, done.stderr
-    return (tmp_path / "g1-wheel" / "Dockerfile").read_text(encoding="utf-8")
+def test_the_image_build_creates_the_model_directory_inside_the_image():
+    """Overlay step sets LIVINGPROOF_UNITREE_G1_ROOT and prepares writable .cache/g1-model."""
+    with_ = _step("Add the G1 robot to the pinned")["with"]
+    assert "LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1" in with_["env"].splitlines()
+    assert "/opt/livingproof-g1/.cache/g1-model" in with_["writable-dirs"].split()
 
 
-def test_the_image_build_creates_the_model_directory_inside_the_image(tmp_path):
-    """The host shell writes the Dockerfile and must not expand the image runtime root.
-
-    The image shell expands it while creating ``.cache/g1-model``.
-    """
-    dockerfile = _job_dockerfile(tmp_path)
-    assert 'mkdir -p "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in dockerfile
-    assert 'chmod 1777 "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in dockerfile
-
-
-def test_the_job_refreshes_the_prepared_runtime_from_the_installed_wheel(tmp_path):
+def test_the_job_refreshes_the_prepared_runtime_from_the_installed_wheel():
     """The base image's prepared runtime is the previous release.
 
-    After the wheel install, the job copies that wheel's bundled ``_runtime_data``
-    over ``$LIVINGPROOF_UNITREE_G1_ROOT`` and leaves fetched assets in place.
-    Importing ``lpl_g1`` fails while the variable still names the stale tree, so
-    the copy unsets it. The model-cache mkdir and chmod stay after the copy.
+    After the wheel install, the post-install step copies that wheel's bundled
+    ``_runtime_data`` over ``/opt/livingproof-g1`` and leaves fetched assets in place.
+    Importing ``lpl_g1`` fails while ``LIVINGPROOF_UNITREE_G1_ROOT`` still names the
+    stale tree, so the copy unsets it.
     """
-    dockerfile = _job_dockerfile(tmp_path)
-    installed = dockerfile.index("pip install --no-deps --no-index")
-    refresh = dockerfile.index("env -u LIVINGPROOF_UNITREE_G1_ROOT")
-    model_cache = dockerfile.index('mkdir -p "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"')
-    assert installed < refresh < model_cache
-    copy = dockerfile[refresh:model_cache]
-    assert "_runtime_data" in copy
-    assert "shutil.copyfile" in copy
-    assert '"$LIVINGPROOF_UNITREE_G1_ROOT"' in copy
-    assert "rm " not in copy
-    assert 'chmod 1777 "$LIVINGPROOF_UNITREE_G1_ROOT/.cache/g1-model"' in dockerfile[model_cache:]
+    post_install = _step("Add the G1 robot to the pinned")["with"]["post-install"]
+    assert "env -u LIVINGPROOF_UNITREE_G1_ROOT" in post_install
+    assert "_runtime_data" in post_install
+    assert "shutil.copyfile" in post_install
+    assert "/opt/livingproof-g1" in post_install
+    assert "rm " not in post_install
 
 
 def test_the_image_command_comes_from_the_pinned_shim_before_verify_action_runs():
+    image_step = _step("Add the G1 robot to the pinned")
     shim = _step("Put the image command first on PATH")
     assert re.fullmatch(
         r"Living-Proof-Labs/livingproof/\.github/actions/system-test@[0-9a-f]{40}", shim["uses"]
     )
-    assert re.search(rf"uses: {re.escape(shim['uses'])} # v\d+\.\d+\.\d+$", TEXT, re.M)
+    shim_match = re.search(
+        rf"uses: {re.escape(shim['uses'])} # (v\d+\.\d+\.\d+)$", TEXT, re.MULTILINE
+    )
+    assert shim_match
+    assert shim["uses"] == image_step["uses"]
     assert shim["with"]["step"] == "setup-shim"
     assert shim["with"]["image"] == "${{ steps.image.outputs.image }}"
-    assert STEPS.index(shim) < STEPS.index(_verify_step())
+    assert STEPS.index(image_step) < STEPS.index(shim) < STEPS.index(_verify_step())
 
 
 def test_the_robot_is_g1_and_nothing_is_mocked():
