@@ -264,7 +264,9 @@ def _freshness_guard(document):
     guards = [s for s in steps if s.get("name") == "Require current main inside deployment lock"]
     (guard,) = guards
     assert guard is steps[-2], "freshness must be the last check before deployment"
-    assert steps[-1]["uses"].startswith("actions/deploy-pages@")
+    shared_deploy = "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@"
+    assert steps[-1]["uses"].startswith(shared_deploy)
+    assert not steps[-1]["uses"].startswith("actions/deploy-pages@")
     assert document["concurrency"] == {
         "group": (
             "${{ github.event_name == 'pull_request' && "
@@ -303,7 +305,9 @@ def test_repository_workflows_authenticate_every_main_freshness_read():
     assert FRESHNESS_API in guard["run"]
     assert 'test "$current" = "$CANDIDATE"' in guard["run"]
     assert guard.get("continue-on-error") in (None, False)
-    assert steps[-1]["uses"].startswith("actions/deploy-pages@")
+    shared_deploy = "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@"
+    assert steps[-1]["uses"].startswith(shared_deploy)
+    assert not steps[-1]["uses"].startswith("actions/deploy-pages@")
     assert any(
         s.get("name") == "Require matching ID and name readback of the exact tar"
         for s in steps[:-2]
