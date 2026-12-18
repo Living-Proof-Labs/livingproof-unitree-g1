@@ -363,7 +363,7 @@ else:
                 )
                 self.assertEqual(result.returncode == 0, sha == "a" * 40)
 
-    def test_pr_preview_upload_and_manual_previews_rebuild_use_v2_4_6(self):
+    def test_pr_preview_upload_and_manual_previews_rebuild_use_immutable_publisher(self):
         build_steps = BUILD["steps"]
         pack = next(s for s in build_steps if s.get("name") == "Package PR preview artifact")
         self.assertEqual(pack["if"], "github.event_name == 'pull_request'")
@@ -372,10 +372,16 @@ else:
         self.assertEqual(upload["with"]["name"], "pr-preview-site")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/pr-preview.tar")
         assemble = step("Assemble open PR previews")
-        self.assertEqual(
-            assemble["uses"],
-            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@d63892a3d2549c6e33910d9dae64e5a5d989ad8e",
-        )
+        publisher = "Living-Proof-Labs/living-proof-labs.github.io/.github/actions"
+        pins = set()
+
+        def check_publisher(uses, action):
+            reference, pin = uses.rsplit("@", 1)
+            self.assertEqual(reference, f"{publisher}/{action}")
+            self.assertRegex(pin, r"\A[0-9a-f]{40}\Z")
+            pins.add(pin)
+
+        check_publisher(assemble["uses"], "publish-pr-previews")
         self.assertEqual(
             assemble["with"].get("artifact-name"),
             "github-pages-previews-${{ github.run_attempt }}",
@@ -394,17 +400,11 @@ else:
             self.assertIn(expected, job["if"])
         steps = job["steps"]
         rel_step = next(s for s in steps if s.get("id") == "release")
-        self.assertEqual(
-            rel_step["uses"],
-            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@d63892a3d2549c6e33910d9dae64e5a5d989ad8e",
-        )
+        check_publisher(rel_step["uses"], "resolve-latest-release")
         checkout = next(s for s in steps if "checkout@" in s.get("uses", ""))
         self.assertEqual(checkout["with"]["ref"], "refs/tags/${{ steps.release.outputs.tag }}")
         assemble_step = next(s for s in steps if s.get("id") == "assemble")
-        self.assertEqual(
-            assemble_step["uses"],
-            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@d63892a3d2549c6e33910d9dae64e5a5d989ad8e",
-        )
+        check_publisher(assemble_step["uses"], "publish-pr-previews")
         self.assertEqual(
             assemble_step["with"],
             {
@@ -416,10 +416,8 @@ else:
         )
         deploy = next(s for s in steps if s.get("id") == "deployment")
         self.assertEqual(deploy["if"], "steps.assemble.outputs.published == 'true'")
-        self.assertEqual(
-            deploy["uses"],
-            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@d63892a3d2549c6e33910d9dae64e5a5d989ad8e",
-        )
+        check_publisher(deploy["uses"], "deploy-pages")
+        self.assertEqual(len(pins), 1, "Publisher actions must share one immutable pin")
         self.assertEqual(
             deploy["with"].get("artifact_name"),
             "github-pages-${{ github.run_attempt }}",
