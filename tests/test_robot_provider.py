@@ -136,7 +136,16 @@ def test_model_fields_describe_the_playground_g1():
     model = G1Robot().model()
     assert (model.format, model.base_body, model.keyframe) == ("mjcf", "pelvis", "knees_bent")
     assert model.control_dt_s == 0.02
-    assert model.sensors == ("local_linvel_pelvis", "gyro_pelvis", "orientation_pelvis")
+    assert model.sensors == (
+        "local_linvel_pelvis",
+        "gyro_pelvis",
+        "orientation_pelvis",
+        "range_front",
+        "range_front_left",
+        "range_front_right",
+        "range_left",
+        "range_right",
+    )
     assert len(model.actuators) == 29 == len(set(model.actuators))
     assert model.to_config()["actuators"] == list(model.actuators)
 
@@ -147,7 +156,7 @@ def test_model_names_exist_in_the_pinned_mjcf_in_actuator_order():
     actuators = tuple(compiled.actuator(i).name for i in range(compiled.nu))
     model = G1Robot().model()
     assert model.actuators == actuators
-    for name in model.sensors:
+    for name in controller.IMU_SENSORS:
         assert compiled.sensor(name).id >= 0
     orientation = compiled.sensor("orientation_pelvis")
     assert int(orientation.type[0]) == int(mujoco.mjtSensor.mjSENS_FRAMEQUAT)
@@ -184,6 +193,8 @@ def test_the_named_keyframe_is_in_the_model_the_simulator_loads():
     assert mujoco.mj_name2id(compiled, mujoco.mjtObj.mjOBJ_BODY, described.base_body) >= 0
     for name in described.actuators:
         assert mujoco.mj_name2id(compiled, mujoco.mjtObj.mjOBJ_ACTUATOR, name) >= 0
+    for name in described.sensors:
+        assert mujoco.mj_name2id(compiled, mujoco.mjtObj.mjOBJ_SENSOR, name) >= 0
     scene_path, _ = controller.pinned(SCENE_FILE)
     scene = mujoco.MjModel.from_xml_path(str(scene_path))
     scene_key = scene.key(described.keyframe).id
