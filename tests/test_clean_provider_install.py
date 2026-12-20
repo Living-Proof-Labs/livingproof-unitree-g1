@@ -40,7 +40,7 @@ def test_clean_wheel_install_resolves_g1_without_the_simulator(tmp_path: Path):
             "install",
             "--python",
             str(python),
-            "livingproof-robot>=1.3.0",
+            "livingproof-robot>=4.1.0",
             "numpy>=2.5.4",
             "onnxruntime>=1.31.1",
         ]
@@ -50,6 +50,10 @@ def test_clean_wheel_install_resolves_g1_without_the_simulator(tmp_path: Path):
     cache = ROOT / ".cache"
     assert cache.is_dir(), "the session fixture must have fetched the pins"
     shutil.copytree(cache, runtime / ".cache")
+    expected_scenarios = {
+        path.stem: json.loads(path.read_text(encoding="utf-8"))
+        for path in sorted((ROOT / "verifier" / "scenarios").glob("*.json"))
+    }
     script = textwrap.dedent(
         """
         import importlib.metadata
@@ -67,8 +71,9 @@ def test_clean_wheel_install_resolves_g1_without_the_simulator(tmp_path: Path):
         else:
             raise SystemExit("livingproof-sim-mujoco imported")
 
-        from livingproof_robot import load_robot
+        from livingproof_robot import load_robot, validate_scenario_configs
 
+        scenario_configs = validate_scenario_configs("g1")
         robot = load_robot("g1")
         model = robot.model()
         path = Path(model.path)
@@ -90,7 +95,15 @@ def test_clean_wheel_install_resolves_g1_without_the_simulator(tmp_path: Path):
         assert list(targets) == list(model.actuators)
         assert all(type(value) is float and math.isfinite(value) for value in targets.values())
         assert "livingproof_sim_mujoco" not in sys.modules
-        print(json.dumps({"actuators": len(targets), "sha256": model.sha256}))
+        print(
+            json.dumps(
+                {
+                    "actuators": len(targets),
+                    "sha256": model.sha256,
+                    "scenarios": scenario_configs,
+                }
+            )
+        )
         """
     )
     child_env = os.environ.copy()
@@ -108,3 +121,4 @@ def test_clean_wheel_install_resolves_g1_without_the_simulator(tmp_path: Path):
     assert done.returncode == 0, done.stderr
     summary = json.loads(done.stdout.splitlines()[-1])
     assert summary["actuators"] == 29
+    assert summary["scenarios"] == expected_scenarios

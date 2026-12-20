@@ -320,26 +320,41 @@ def test_manual_previews_guards_against_fork_pull_requests():
     previews_data = yaml.safe_load((WORKFLOWS / "manual-previews.yml").read_text(encoding="utf-8"))
     cond = previews_data["jobs"]["publish-previews"]["if"]
     assert isinstance(cond, str)
-    assert _eval_expr(
-        cond,
+    for good_ctx in (
         {
             "github": {
                 "repository": _REPO,
                 "event": {
                     "workflow_run": {
+                        "path": ".github/workflows/manual.yml",
                         "event": "pull_request",
                         "head_repository": {"full_name": _REPO},
                     }
                 },
             }
         },
-    )
+        {
+            "github": {
+                "repository": _REPO,
+                "event": {
+                    "workflow_run": {
+                        "path": ".github/workflows/scenarios.yml",
+                        "event": "workflow_dispatch",
+                        "conclusion": "success",
+                        "head_repository": {"full_name": _REPO},
+                    }
+                },
+            }
+        },
+    ):
+        assert _eval_expr(cond, good_ctx), good_ctx
     for bad_ctx in (
         {
             "github": {
                 "repository": _REPO,
                 "event": {
                     "workflow_run": {
+                        "path": ".github/workflows/manual.yml",
                         "event": "pull_request",
                         "head_repository": {"full_name": "external/livingproof-unitree-g1"},
                     }
@@ -351,6 +366,7 @@ def test_manual_previews_guards_against_fork_pull_requests():
                 "repository": "external/livingproof-unitree-g1",
                 "event": {
                     "workflow_run": {
+                        "path": ".github/workflows/manual.yml",
                         "event": "pull_request",
                         "head_repository": {"full_name": "external/livingproof-unitree-g1"},
                     }
@@ -362,6 +378,7 @@ def test_manual_previews_guards_against_fork_pull_requests():
                 "repository": _REPO,
                 "event": {
                     "workflow_run": {
+                        "path": ".github/workflows/manual.yml",
                         "event": "push",
                         "head_repository": {"full_name": _REPO},
                     }
@@ -373,7 +390,47 @@ def test_manual_previews_guards_against_fork_pull_requests():
                 "repository": _REPO,
                 "event": {
                     "workflow_run": {
+                        "path": ".github/workflows/manual.yml",
                         "event": "merge_group",
+                        "head_repository": {"full_name": _REPO},
+                    }
+                },
+            }
+        },
+        {
+            "github": {
+                "repository": _REPO,
+                "event": {
+                    "workflow_run": {
+                        "path": ".github/workflows/scenarios.yml",
+                        "event": "workflow_dispatch",
+                        "conclusion": "failure",
+                        "head_repository": {"full_name": _REPO},
+                    }
+                },
+            }
+        },
+        {
+            "github": {
+                "repository": _REPO,
+                "event": {
+                    "workflow_run": {
+                        "path": ".github/workflows/scenarios.yml",
+                        "event": "workflow_dispatch",
+                        "conclusion": "success",
+                        "head_repository": {"full_name": "external/livingproof-unitree-g1"},
+                    }
+                },
+            }
+        },
+        {
+            "github": {
+                "repository": _REPO,
+                "event": {
+                    "workflow_run": {
+                        "path": ".github/workflows/manual.yml",
+                        "event": "workflow_dispatch",
+                        "conclusion": "success",
                         "head_repository": {"full_name": _REPO},
                     }
                 },

@@ -98,6 +98,7 @@ def test_workflows_and_tasks_do_not_run_verification():
         "publish-manual.yml",
         "publish-pypi.yml",
         "release.yml",
+        "scenarios.yml",
         "test.yml",
     ]
     assert not (ROOT / "tools/repin.py").exists() and not (ROOT / "tools/pr_comment.py").exists()

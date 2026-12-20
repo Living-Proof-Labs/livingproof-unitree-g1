@@ -23,6 +23,8 @@ ALLOW = {
     Path("tests/test_supported_scenarios.py"),
     # The verify job's config names the stock definition (#202).
     Path("tests/test_verify_job.py"),
+    # Packaged scenario verification configs and manual workflow test (#253).
+    Path("tests/test_scenarios_workflow.py"),
 }
 # The verifier run config the `verify` job records (#202). Only CI reads it; the package
 # and the robot provider do not.
@@ -135,6 +137,10 @@ def test_workflows_have_no_world_or_scenario_inputs():
             key = code.split(":", 1)[0].strip()
             if key in SELECTING_KEYS:
                 keys.append(key)
+        if path.name == "scenarios.yml":
+            # Only the workflow_dispatch input, plan output, and verify matrix keys (#253).
+            assert keys == ["scenario", "scenarios", "scenario"], f"{path.name} has {keys}"
+            continue
         assert keys == [], f"{path.name} has {keys}"
 
 
