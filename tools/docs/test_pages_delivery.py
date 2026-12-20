@@ -389,6 +389,7 @@ else:
         self.assertEqual(assemble["with"].get("overlay-workflow"), "scenarios.yml")
         self.assertEqual(assemble["with"].get("overlay-artifact"), "pr-preview-reports")
         self.assertEqual(assemble["with"].get("overlay-subdir"), "scenarios")
+        self.assertEqual(assemble["with"].get("overlay-default-branch"), "true")
 
         previews = yaml.load(
             (ROOT / ".github/workflows/manual-previews.yml").read_text(), Loader=yaml.BaseLoader
@@ -424,6 +425,7 @@ else:
                 "overlay-workflow": "scenarios.yml",
                 "overlay-artifact": "pr-preview-reports",
                 "overlay-subdir": "scenarios",
+                "overlay-default-branch": "true",
                 "output-dir": "${{ runner.temp }}/combined-site",
                 "artifact-name": "github-pages-${{ github.run_attempt }}",
             },
