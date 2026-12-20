@@ -488,10 +488,11 @@ def test_scenario_preview_edge_cases(tmp_path: Path):
     )
 
 
-def test_default_branch_report_links_and_cli(tmp_path: Path):
+def test_default_branch_report_links_and_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     import os
     import subprocess
 
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     sha = "d" * 40
     report_dir = tmp_path / "report"
     run_manifest = report_dir / "runs" / "run-1" / "run.json"
