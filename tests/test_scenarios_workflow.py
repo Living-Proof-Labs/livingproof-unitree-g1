@@ -279,3 +279,120 @@ def test_scenarios_workflow_is_manual_non_blocking_and_pinned():
     assert "scenarios.yml" not in test_wf
     assert "G1 scenario verification" not in test_wf
     assert "verify-action" in text
+    assert "${{ env.RUNTIME_IMAGE }}" in text
+
+
+def test_scenario_preview_edge_cases(tmp_path: Path):
+    # validate_envelope rejects non-finite numbers, non-string keys, and mismatched scenarios.
+    with pytest.raises(scenario_preview.ScenarioPreviewError, match="Non-finite"):
+        scenario_preview.validate_envelope(
+            "walk-hallway",
+            {"format": "livingproof-verifier-config/2.0.0", "trial": {"x": float("nan")}},
+        )
+    with pytest.raises(scenario_preview.ScenarioPreviewError, match="IEEE 754"):
+        scenario_preview.validate_envelope(
+            "walk-hallway",
+            {"format": "livingproof-verifier-config/2.0.0", "trial": {"x": 10**400}},
+        )
+    with pytest.raises(scenario_preview.ScenarioPreviewError, match="Non-string"):
+        scenario_preview.validate_envelope(
+            "walk-hallway",
+            {"format": "livingproof-verifier-config/2.0.0", "trial": {1: "bad"}},
+        )
+    for bad_ref in ("walk-other@0.1.0", "walk-hallway@1@2", "walk-hallway@"):
+        with pytest.raises(scenario_preview.ScenarioPreviewError, match="mismatched"):
+            scenario_preview.validate_envelope(
+                "walk-hallway",
+                {
+                    "format": "livingproof-verifier-config/2.0.0",
+                    "trial": {"scenario": bad_ref},
+                },
+            )
+
+    # write-config exports one valid JSON config.
+    cfg_out = tmp_path / "cfg"
+    assert (
+        scenario_preview.main(
+            [
+                "write-config",
+                "--robot",
+                "g1",
+                "--scenario",
+                "walk-hallway",
+                "--output-dir",
+                str(cfg_out),
+            ]
+        )
+        == 0
+    )
+    assert json.loads((cfg_out / "walk-hallway.json").read_text(encoding="utf-8")) == {
+        "format": "livingproof-verifier-config/2.0.0",
+        "trial": EXPECTED_SCENARIOS["walk-hallway"],
+    }
+
+    # find_open_pr_number prefers the lowest open same-repository PR matching head_sha.
+    sha = "b" * 40
+    repo = "Living-Proof-Labs/livingproof-unitree-g1"
+    pulls = [
+        {"number": 99, "head": {"sha": sha, "repo": {"full_name": "fork/repo"}}},
+        {"number": 42, "head": {"sha": sha, "repo": {"full_name": repo}}},
+        {"number": 12, "head": {"sha": sha, "repo": {"full_name": repo}}},
+        {"number": 5, "head": {"sha": "c" * 40, "repo": {"full_name": repo}}},
+    ]
+    assert scenario_preview.find_open_pr_number(repo, sha, lambda _u: pulls) == 12
+
+    # merge_results ignores deeply nested runs/ folders inside evidence.
+    raw = tmp_path / "raw"
+    good = raw / "art-a" / "runs" / "real-run"
+    good.mkdir(parents=True)
+    (good / "run.json").write_text('{"id":"real-run"}', encoding="utf-8")
+    nested = raw / "art-a" / "runs" / "real-run" / "evidence" / "runs" / "nested"
+    nested.mkdir(parents=True)
+    (nested / "run.json").write_text('{"id":"nested"}', encoding="utf-8")
+    assert scenario_preview.merge_results(raw, tmp_path / "merged") == ["real-run"]
+
+    # Malformed prior runs.json falls back cleanly; dirs missing metadata stay indexed.
+    bad_meta = io.BytesIO()
+    with zipfile.ZipFile(bad_meta, "w") as zf:
+        zf.writestr("100-1/index.html", "ok")
+        zf.writestr("runs.json", json.dumps([{"dir": "100-1", "run_id": "bad", "run_attempt": 1}]))
+    meta, kept = scenario_preview.extract_prior_dispatches(
+        bad_meta.getvalue(), tmp_path / "prior-out", exclude_dir="200-1"
+    )
+    assert kept == ["100-1"]
+    assert (
+        meta[0]["dir"] == "100-1" and meta[0]["run_id"] == "100" and meta[0]["run_attempt"] == "1"
+    )
+
+    # render_preview_index escapes untrusted text and mentions UNSUPPORTED.
+    rendered = scenario_preview.render_preview_index(
+        "<repo>",
+        sha,
+        [
+            {
+                "dir": "100-1",
+                "run_id": "100",
+                "run_attempt": "1",
+                "scenario_filter": "<script>",
+                "created_at": "2026-12-19T00:00:00Z",
+                "run_url": "javascript:alert(1)",
+                "results": [{"scenario": "<tag>", "verdict": "UNSUPPORTED"}],
+            }
+        ],
+    )
+    assert "<script>" not in rendered and "&lt;script&gt;" in rendered
+    assert "javascript:" not in rendered
+    assert "UNSUPPORTED" in rendered
+    summary = scenario_preview.render_summary(
+        head_sha=sha,
+        run_id="100",
+        run_attempt="1",
+        scenario_filter="",
+        results=[{"id": "r1", "trial": "t1", "scenario": "s1", "verdict": "UNSUPPORTED"}],
+        verify_result="success",
+        base_preview_url="https://docs.livingprooflabs.com/livingproof-unitree-g1",
+        pr_number="",
+        run_url="https://example.invalid/run/100",
+    )
+    assert "UNSUPPORTED" in summary
+    assert "living-proof-labs.github.io#222" in summary

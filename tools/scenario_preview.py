@@ -22,6 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -37,6 +38,8 @@ SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 POS_INT_RE = re.compile(r"^[1-9][0-9]*$")
 DISPATCH_DIR_RE = re.compile(r"^[1-9][0-9]*-[1-9][0-9]*$")
 MAX_PRIOR_DISPATCHES = 19
+MAX_PRIOR_FILES = 5000
+MAX_PRIOR_BYTES = 250 * 1024 * 1024
 PAGE_SIZE = 100
 MAX_PAGES = 10
 
@@ -111,11 +114,12 @@ def _check_finite_numbers(value: Any, path: str) -> Any:
     if isinstance(value, list):
         return [_check_finite_numbers(item, f"{path}[{i}]") for i, item in enumerate(value)]
     if isinstance(value, Mapping):
-        return {
-            str(k): _check_finite_numbers(v, f"{path}.{k}")
-            for k, v in value.items()
-            if isinstance(k, str)
-        }
+        checked: dict[str, Any] = {}
+        for k, v in value.items():
+            if not isinstance(k, str):
+                raise ScenarioPreviewError(f"Non-string JSON key {k!r} at {path}.")
+            checked[k] = _check_finite_numbers(v, f"{path}.{k}")
+        return checked
     raise ScenarioPreviewError(f"Unsupported JSON value at {path}.")
 
 
@@ -163,10 +167,14 @@ def load_packaged_configs(robot: str = ROBOT_NAME) -> dict[str, dict[str, Any]]:
         )
     provider = matches[0].load()
     root = provider()
+    if not root.is_dir():
+        raise ScenarioPreviewError(f"Scenario config directory for {robot!r} does not exist.")
     root_path = Path(str(root)) if isinstance(root, Path) else None
     configs: dict[str, dict[str, Any]] = {}
     for child in sorted(root.iterdir(), key=lambda item: item.name):
         name = child.name
+        if not name or name in {".", ".."} or "/" in name or "\\" in name or "\x00" in name:
+            raise ScenarioPreviewError(f"Unsafe entry name {name!r} in scenario directory.")
         if not name.endswith(".json"):
             continue
         stem = name[:-5]
@@ -195,9 +203,7 @@ def load_packaged_configs(robot: str = ROBOT_NAME) -> dict[str, dict[str, Any]]:
     return configs
 
 
-def select_scenarios(
-    configs: Mapping[str, Any], requested: str
-) -> list[str]:
+def select_scenarios(configs: Mapping[str, Any], requested: str) -> list[str]:
     """Return sorted scenario IDs for a blank filter or validate one requested ID."""
     available = sorted(configs)
     if not available:
@@ -207,9 +213,7 @@ def select_scenarios(
         return available
     if selected not in configs:
         listed = ", ".join(available)
-        raise ScenarioPreviewError(
-            f"Unknown scenario {selected!r}. Available scenarios: {listed}."
-        )
+        raise ScenarioPreviewError(f"Unknown scenario {selected!r}. Available scenarios: {listed}.")
     return [selected]
 
 
@@ -222,9 +226,7 @@ def _write_github_output(path: Path | None, values: Mapping[str, str]) -> None:
         sys.stdout.write(lines)
 
 
-def _paginate(
-    get_json: Callable[[str], Any], url: str, key: str | None = None
-) -> list[Any]:
+def _paginate(get_json: Callable[[str], Any], url: str, key: str | None = None) -> list[Any]:
     sep = "&" if "?" in url else "?"
     items: list[Any] = []
     for page in range(1, MAX_PAGES + 1):
@@ -236,9 +238,7 @@ def _paginate(
     raise ScenarioPreviewError(f"Too many pages returned from {url}.")
 
 
-def find_open_pr_number(
-    repo: str, head_sha: str, get_json: Callable[[str], Any]
-) -> int | None:
+def find_open_pr_number(repo: str, head_sha: str, get_json: Callable[[str], Any]) -> int | None:
     """Return the lowest open same-repository PR number whose head equals head_sha."""
     if not SHA_RE.fullmatch(head_sha):
         raise ScenarioPreviewError(f"Invalid commit SHA {head_sha!r}.")
@@ -269,9 +269,7 @@ def merge_results(raw_dir: Path, merged_dir: Path) -> list[str]:
     target_runs = merged_dir / "runs"
     target_runs.mkdir(parents=True, exist_ok=True)
     found: dict[str, Path] = {}
-    for run_json in sorted(raw_dir.rglob("run.json")):
-        if run_json.parent.parent.name != "runs":
-            continue
+    for run_json in sorted(raw_dir.glob("*/runs/*/run.json")):
         run_folder = run_json.parent
         _assert_no_symlinks(run_folder)
         run_id = run_folder.name
@@ -308,6 +306,8 @@ def extract_prior_dispatches(
     *,
     exclude_dir: str,
     max_keep: int = MAX_PRIOR_DISPATCHES,
+    max_files: int = MAX_PRIOR_FILES,
+    max_bytes: int = MAX_PRIOR_BYTES,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Safely extract prior ``<run_id>-<attempt>/`` directories and their metadata."""
     output_root = output_dir.resolve()
@@ -324,6 +324,8 @@ def extract_prior_dispatches(
             if not posix.parts or ".." in posix.parts or posix.is_absolute():
                 raise ScenarioPreviewError(f"Unsafe path in prior artifact: {info.filename!r}")
             if posix.parts[0] == "runs.json" and len(posix.parts) == 1 and not info.is_dir():
+                if info.file_size > max_bytes:
+                    raise ScenarioPreviewError("Prior runs.json exceeds extraction size limit.")
                 try:
                     loaded = json.loads(zf.read(info).decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError):
@@ -342,6 +344,8 @@ def extract_prior_dispatches(
 
         kept = sorted(available_dirs, key=_sort_key, reverse=True)[:max_keep]
         kept_set = set(kept)
+        extracted_files = 0
+        extracted_bytes = 0
         for info in zf.infolist():
             posix = PurePosixPath(info.filename)
             if not posix.parts or posix.parts[0] not in kept_set:
@@ -353,14 +357,44 @@ def extract_prior_dispatches(
             if is_dir:
                 dest.mkdir(parents=True, exist_ok=True)
             else:
+                extracted_files += 1
+                if extracted_files > max_files:
+                    raise ScenarioPreviewError("Prior overlay exceeds file count limit.")
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 with zf.open(info, "r") as src, dest.open("wb") as out:
-                    shutil.copyfileobj(src, out)
+                    while chunk := src.read(65536):
+                        extracted_bytes += len(chunk)
+                        if extracted_bytes > max_bytes:
+                            raise ScenarioPreviewError("Prior overlay exceeds byte size limit.")
+                        out.write(chunk)
 
-    filtered_meta = [
-        item for item in prior_meta if isinstance(item.get("dir"), str) and item["dir"] in kept_set
-    ]
-    return filtered_meta, kept
+    by_dir: dict[str, dict[str, Any]] = {}
+    for item in prior_meta:
+        dirname = item.get("dir")
+        rid = str(item.get("run_id") or "")
+        att = str(item.get("run_attempt") or "")
+        if (
+            isinstance(dirname, str)
+            and dirname in kept_set
+            and POS_INT_RE.fullmatch(rid)
+            and POS_INT_RE.fullmatch(att)
+            and dirname == f"{rid}-{att}"
+            and dirname not in by_dir
+        ):
+            by_dir[dirname] = {**item, "run_id": rid, "run_attempt": att}
+    for dirname in kept:
+        if dirname not in by_dir:
+            rid, att = dirname.split("-", 1)
+            by_dir[dirname] = {
+                "dir": dirname,
+                "run_id": rid,
+                "run_attempt": att,
+                "scenario_filter": "unknown",
+                "created_at": "",
+                "run_url": "",
+                "results": [],
+            }
+    return [by_dir[dirname] for dirname in kept], kept
 
 
 def find_prior_overlay_url(
@@ -375,8 +409,7 @@ def find_prior_overlay_url(
     encoded_wf = urllib.parse.quote(workflow, safe="")
     encoded_artifact = urllib.parse.quote(artifact_name, safe="")
     runs_url = (
-        f"{API}/repos/{repo}/actions/workflows/{encoded_wf}/runs"
-        f"?head_sha={head_sha}&status=success"
+        f"{API}/repos/{repo}/actions/workflows/{encoded_wf}/runs?head_sha={head_sha}&status=success"
     )
     runs = _paginate(get_json, runs_url, "workflow_runs")
     eligible = [
@@ -437,9 +470,7 @@ def summarize_report_index(report_dir: Path) -> list[dict[str, str]]:
     return rows
 
 
-def render_preview_index(
-    repo: str, head_sha: str, dispatches: list[dict[str, Any]]
-) -> str:
+def render_preview_index(repo: str, head_sha: str, dispatches: list[dict[str, Any]]) -> str:
     """Render an accessible static HTML index for all dispatches on one commit."""
     sections = []
     for entry in dispatches:
@@ -456,9 +487,7 @@ def render_preview_index(
         )
         verdict_items = []
         for row in entry.get("results") or []:
-            label = html.escape(
-                str(row.get("scenario") or row.get("trial") or row.get("id") or "")
-            )
+            label = html.escape(str(row.get("scenario") or row.get("trial") or row.get("id") or ""))
             verdict = html.escape(str(row.get("verdict") or "UNKNOWN"))
             verdict_items.append(f"<li><code>{label}</code>: <strong>{verdict}</strong></li>")
         verdicts_html = (
@@ -513,8 +542,8 @@ def render_preview_index(
   </p>
   <p>
     Measured results from manual non-blocking dispatches against the candidate wheel.
-    An honest FAIL or INCONCLUSIVE verdict with a recorded run is a valid result, not a
-    required PR gate.
+    An honest FAIL, UNSUPPORTED, or INCONCLUSIVE verdict with a recorded run is a valid
+    result, not a required PR gate.
   </p>
 {body}
 </body>
@@ -547,25 +576,23 @@ def render_summary(
     ]
     if pr_number and POS_INT_RE.fullmatch(pr_number):
         base = base_preview_url.rstrip("/")
+        index_url = f"{base}/pr/{pr_number}/scenarios/"
         lines.extend(
             [
-                f"- PR preview index (published after this run succeeds): "
-                f"{base}/pr/{pr_number}/scenarios/",
-                f"- This dispatch report: {base}/pr/{pr_number}/scenarios/{dirname}/",
+                f"- PR preview index (published after this run succeeds): {index_url}",
+                f"- This dispatch report: {index_url}{dirname}/",
                 "",
             ]
         )
     else:
-        lines.extend(
-            [
-                "- PR preview: none (no open same-repository PR matched this commit, "
-                "such as a baseline dispatch on `main`). The `pr-preview-reports` artifact "
-                "is retained for 14 days on this workflow run; publishing baseline dispatches "
-                "outside `pr/<number>/` is tracked in "
-                "Living-Proof-Labs/living-proof-labs.github.io#222.",
-                "",
-            ]
+        baseline_note = (
+            "- PR preview: none (no open same-repository PR matched this commit, "
+            "such as a baseline dispatch on `main`). The `pr-preview-reports` artifact "
+            "is retained for 14 days on this workflow run; publishing baseline dispatches "
+            "outside `pr/<number>/` is tracked in "
+            "Living-Proof-Labs/living-proof-labs.github.io#222."
         )
+        lines.extend([baseline_note, ""])
     lines.extend(
         [
             "| Scenario | Trial | Verdict | Run ID |",
@@ -579,14 +606,12 @@ def render_summary(
             )
     else:
         lines.append("| (none recorded) | — | — | — |")
-    lines.extend(
-        [
-            "",
-            "Honest `FAIL` or `INCONCLUSIVE` verdicts with a recorded run are valid results "
-            "and do not fail this workflow. Tooling failures in the verify matrix fail the run.",
-            "",
-        ]
+    verdict_note = (
+        "Honest `FAIL`, `UNSUPPORTED`, or `INCONCLUSIVE` verdicts with a recorded run are "
+        "valid results and do not fail this workflow. Tooling failures in the verify matrix "
+        "fail the run."
     )
+    lines.extend(["", verdict_note, ""])
     return "\n".join(lines)
 
 
@@ -626,9 +651,8 @@ def assemble_preview(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     prior_meta: list[dict[str, Any]] = []
-    if get_json is None or get_bytes is None:
-        if token:
-            get_json, get_bytes = make_client(token)
+    if (get_json is None or get_bytes is None) and token:
+        get_json, get_bytes = make_client(token)
     if get_json is not None and get_bytes is not None:
         try:
             prior_url = find_prior_overlay_url(
@@ -639,7 +663,17 @@ def assemble_preview(
                     get_bytes(prior_url), output_dir, exclude_dir=dirname
                 )
                 print(f"Carried forward {len(kept)} prior dispatch(es) for {head_sha[:12]}.")
-        except (urllib.error.URLError, zipfile.BadZipFile, ScenarioPreviewError, OSError) as exc:
+        except (
+            urllib.error.URLError,
+            zipfile.BadZipFile,
+            zipfile.LargeZipFile,
+            zlib.error,
+            EOFError,
+            RuntimeError,
+            ValueError,
+            ScenarioPreviewError,
+            OSError,
+        ) as exc:
             print(f"Warning: could not carry forward prior dispatches: {exc}", file=sys.stderr)
 
     shutil.copytree(report_dir, output_dir / dirname, symlinks=False)

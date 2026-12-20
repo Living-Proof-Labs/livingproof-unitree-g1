@@ -107,7 +107,7 @@ jobs:
         uses: Living-Proof-Labs/livingproof/.github/actions/system-test@fb34f8fff0d86d57d3f9e816125187a8191fb99f # v17.8.2
         with:
           step: prepare-image
-          base-image: ghcr.io/living-proof-labs/livingproof:17.8.2@sha256:df7fc4725018f4723ed524afc832f46bd4fa47337b27d82b0df4002bf3fe139c
+          base-image: ${{ env.RUNTIME_IMAGE }}
           wheel-dir: ${{ runner.temp }}/g1-wheel
           env: |
             LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
@@ -205,9 +205,10 @@ jobs:
           mkdir -p "$report"
           docker run --rm --entrypoint bash \
             --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
             -v "$RUNNER_TEMP:$RUNNER_TEMP" \
             "$RUNTIME_IMAGE" \
-            -c "set -euo pipefail; livingproof results index rebuild --store \"$merged\"; livingproof report assemble --results-dir \"$merged\" --output \"$report\""
+            -c 'set -euo pipefail; livingproof results index rebuild --store "$1"; livingproof report assemble --results-dir "$1" --output "$2"' _ "$merged" "$report"
       - name: Assemble non-colliding PR preview overlay
         shell: bash
         env:
