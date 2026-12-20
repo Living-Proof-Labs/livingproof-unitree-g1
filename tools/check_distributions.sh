@@ -89,6 +89,7 @@ for rel in {Path(*Path(group["dest"]).parts[:2]) for group in groups}:
         copytree(seed / rel, runtime / rel, dirs_exist_ok=True)
 verified = pins.fetch(runtime)
 assert len(verified) == sum(len(group["files"]) for group in groups)
+import livingproof_robot
 from livingproof_robot import ControllableRobot, Robot, available_robots, load_robot
 
 assert "g1" in available_robots()
@@ -110,6 +111,22 @@ assert list(targets) == list(g1_model.actuators)
 assert len(targets) == 29
 assert all(type(value) is float and math.isfinite(value) for value in targets.values())
 print("Installed G1 resolved as load_robot('g1') and returned 29 finite actuator targets.")
+expected_scenarios = {
+    path.stem: json.loads(path.read_text(encoding="utf-8"))
+    for path in sorted((repo / "verifier" / "scenarios").glob("*.json"))
+}
+matches = list(metadata.entry_points(group="livingproof.robot_scenarios", name="g1"))
+assert len(matches) == 1, matches
+scenario_dir = matches[0].load()()
+scenario_configs = {
+    entry.name[:-5]: json.loads(entry.read_text(encoding="utf-8"))
+    for entry in sorted(scenario_dir.iterdir(), key=lambda item: item.name)
+    if entry.name.endswith(".json")
+}
+assert scenario_configs == expected_scenarios
+if hasattr(livingproof_robot, "validate_scenario_configs"):
+    assert livingproof_robot.validate_scenario_configs("g1") == expected_scenarios
+print(f"Validated {len(scenario_configs)} packaged G1 scenario configs.")
 configurations = json.loads((runtime / "manifest.json").read_text())["configurations"]
 assert {entry["name"] for entry in configurations} == {"stock", "playground"}
 for entry in configurations:

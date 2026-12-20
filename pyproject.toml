@@ -48,6 +48,7 @@ local_scheme = "no-local-version"
 only-include = [
     "src/lpl_g1", "pyproject.toml", "README.md", "LICENSE", ".git_archival.txt", ".gitattributes",
     "robot.json", "manifest.json", "runner.json", "pins.json", "configurations",
+    "verifier/scenarios",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -59,6 +60,7 @@ packages = ["src/lpl_g1"]
 "runner.json" = "lpl_g1/_runtime_data/runner.json"
 "pins.json" = "lpl_g1/_runtime_data/pins.json"
 "configurations" = "lpl_g1/_runtime_data/configurations"
+"verifier/scenarios" = "lpl_g1/_scenarios"
 
 [tool.uv]
 # Rebuild the editable install's metadata when the commit or the tags change.
@@ -73,3 +75,7 @@ line-length = 100
 # The robot provider the verifier loads by name: livingproof_robot.load_robot("g1").
 [project.entry-points."livingproof.robots"]
 g1 = "lpl_g1.robot:make_robot"
+
+# Packaged scenario verification configs: livingproof_robot.load_scenario_configs("g1").
+[project.entry-points."livingproof.robot_scenarios"]
+g1 = "lpl_g1.scenarios:scenario_configs_dir"
