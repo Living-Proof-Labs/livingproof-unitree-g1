@@ -211,6 +211,7 @@ jobs:
           overlay-workflow: scenarios.yml
           overlay-artifact: pr-preview-reports
           overlay-subdir: scenarios
+          overlay-default-branch: 'true'
           output-dir: ${{ runner.temp }}/combined-site
           artifact-name: github-pages-previews-${{ github.run_attempt }}
       - name: Recheck immutable published release inside deployment lock
