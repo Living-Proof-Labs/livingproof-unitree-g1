@@ -33,11 +33,11 @@ jobs:
           persist-credentials: false
       - name: Discover the exact immutable release
         id: discover
-        uses: Living-Proof-Labs/pypi-action/.github/actions/split-pypi-proof@a7fd1651c6877fa8d08210cbd6ac92c393e33088 # v1.3.16
+        uses: Living-Proof-Labs/pypi-action/.github/actions/split-pypi-proof@b9bf3a65df2edfc8431492a0cb486e61b234a8f3 # v1.3.21
         with:
           mode: discover
           distribution: livingproof-unitree-g1
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@a7fd1651c6877fa8d08210cbd6ac92c393e33088 # v1.3.16
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@b9bf3a65df2edfc8431492a0cb486e61b234a8f3 # v1.3.21
         if: steps.discover.outputs.tag != ''
         with:
           tag: ${{ steps.discover.outputs.tag }}
