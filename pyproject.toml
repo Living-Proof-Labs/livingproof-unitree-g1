@@ -12,6 +12,9 @@ dependencies = [
     # validate_command/_targets/_model/_apply_inputs/_observation_values (livingproof-robot#25,
     # first released in 2.0.0). A floor, not an exact pin.
     "livingproof-robot>=2.0.0",
+    # The G1 health adapter (lpl_g1.health) implements the livingproof.health_adapters contract,
+    # first released in livingproof-health 1.8.0. A floor, not an exact pin.
+    "livingproof-health>=1.8.0",
     "onnxruntime>=1.31.1",
 ]
 
@@ -79,3 +82,6 @@ g1 = "lpl_g1.robot:make_robot"
 # Packaged scenario verification configs: livingproof_robot.load_scenario_configs("g1").
 [project.entry-points."livingproof.robot_scenarios"]
 g1 = "lpl_g1.scenarios:scenario_configs_dir"
+# Reference Unitree G1 health adapter (livingproof-health docs/health-adapters.md).
+[project.entry-points."livingproof.health_adapters"]
+lpl_g1 = "lpl_g1.health:G1HealthAdapter"
