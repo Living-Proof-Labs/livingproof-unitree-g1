@@ -12,7 +12,7 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.8.17-development@sha256:cfa0d19fb81505219bcd237c6aa748321de43a2b64eacb9d69eacf0b2ed53072
+      image: ghcr.io/living-proof-labs/livingproof:17.8.19-development@sha256:31d0182632cae11af872c965525827319b6d901a6060ccf67206c2d7a4d5cbb5
       options: --user 0
       env:
         UV_PROJECT_ENVIRONMENT: .venv
@@ -98,17 +98,17 @@ jobs:
       # while LIVINGPROOF_UNITREE_G1_ROOT still names the stale tree, so the copy unsets it.
       - name: Add the G1 robot to the pinned Living Proof image
         id: image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@41bd07ccf8a72ac371b26f18e7865d92abeadc30 # v17.8.18
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@86d5708ee22787225aa88b56939a07062b946f5d # v17.8.19
         with:
           step: prepare-image
-          base-image: ghcr.io/living-proof-labs/livingproof:17.8.17@sha256:94335e243e7584410e61dfca88819431a9eec474db90c2cfc0c6320d800b0d27
+          base-image: ghcr.io/living-proof-labs/livingproof:17.8.19@sha256:d98c73c64626a0eda0c3cb5a5b6a08db85e743ba0ebc5060a68bf8791f3a42af
           wheel-dir: ${{ runner.temp }}/g1-wheel
           env: |
             LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
           post-install: env -u LIVINGPROOF_UNITREE_G1_ROOT python -c 'import shutil, sys; from pathlib import Path; import lpl_g1; root = Path(sys.argv[1]); bundle = Path(lpl_g1.__file__).resolve().parent / "_runtime_data"; files = [path for path in bundle.rglob("*") if path.is_file()]; assert files, "installed G1 wheel has no bundled runtime data"; [dest.parent.mkdir(parents=True, exist_ok=True) or shutil.copyfile(asset, dest) for asset in files for dest in [root / asset.relative_to(bundle)]]' /opt/livingproof-g1
           writable-dirs: /opt/livingproof-g1/.cache/g1-model
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@41bd07ccf8a72ac371b26f18e7865d92abeadc30 # v17.8.18
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@86d5708ee22787225aa88b56939a07062b946f5d # v17.8.19
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
