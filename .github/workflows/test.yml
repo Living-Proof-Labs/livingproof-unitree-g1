@@ -12,7 +12,7 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.9.4-development@sha256:25859b29d0e850d62fe737c9dd3ea8d9f447c5ad67b7c20208127696ec3c2905
+      image: ghcr.io/living-proof-labs/livingproof:17.9.5-development@sha256:42145776dfadc66fe055af1fc55b3e8e6e0d94b566e347f15cacab1dc9466629
       options: --user 0
       env:
         UV_PROJECT_ENVIRONMENT: .venv
@@ -98,23 +98,23 @@ jobs:
       # while LIVINGPROOF_UNITREE_G1_ROOT still names the stale tree, so the copy unsets it.
       - name: Add the G1 robot to the pinned Living Proof image
         id: image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@235e5001d2cffab443354dd478cc038b8acf2c79 # v17.9.4
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@84e17a880183e8f1c8aa92bfba1b61680c800618 # v17.9.5
         with:
           step: prepare-image
-          base-image: ghcr.io/living-proof-labs/livingproof:17.9.4@sha256:0fc3b25ef2f22da556fb7b7dca48740e3cc911310f1b7f4b9d07847066164d6d
+          base-image: ghcr.io/living-proof-labs/livingproof:17.9.5@sha256:39f36cceb6960dbbf862c713b5a1b875982b07f48889872e06c3d0f760f3cdc6
           wheel-dir: ${{ runner.temp }}/g1-wheel
           env: |
             LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
           post-install: env -u LIVINGPROOF_UNITREE_G1_ROOT python -c 'import shutil, sys; from pathlib import Path; import lpl_g1; root = Path(sys.argv[1]); bundle = Path(lpl_g1.__file__).resolve().parent / "_runtime_data"; files = [path for path in bundle.rglob("*") if path.is_file()]; assert files, "installed G1 wheel has no bundled runtime data"; [dest.parent.mkdir(parents=True, exist_ok=True) or shutil.copyfile(asset, dest) for asset in files for dest in [root / asset.relative_to(bundle)]]' /opt/livingproof-g1
           writable-dirs: /opt/livingproof-g1/.cache/g1-model
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@235e5001d2cffab443354dd478cc038b8acf2c79 # v17.9.4
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@84e17a880183e8f1c8aa92bfba1b61680c800618 # v17.9.5
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
       - name: Run verify-action with the g1 robot
         id: verify
-        uses: Living-Proof-Labs/verify-action@cabebd6a256791298c95f38890e826f12df10066 # v2.0.13
+        uses: Living-Proof-Labs/verify-action@c82c02332cccecd41748a7b90430c3556ba02ed5 # v2.0.15
         with:
           config: verifier/verifier.json
           output: ${{ runner.temp }}/g1-verify-results
