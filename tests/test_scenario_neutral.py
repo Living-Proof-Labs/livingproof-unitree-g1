@@ -42,6 +42,13 @@ DECLARED_SCENARIOS = (
     "walk-hallway-doorway-90cm",
     "walk-hallway-doorway-80cm",
     "walk-hallway-watertight-doorway",
+    "climb-stairs-straight",
+    "descend-stairs-straight",
+    "walk-ramp-ada-incline",
+    "walk-ramp-ada-decline",
+    "walk-ramp-industrial-incline",
+    "hold-ramp-industrial-slope",
+    "walk-floor-uneven",
 )
 NAMES = re.compile(r"hallway|walk-hallway|hallway-open|\bcorner\b", re.IGNORECASE)
 SELECTING_KEYS = {"world", "scenario", "worlds", "scenarios"}

@@ -1,0 +1,11 @@
+{
+  "format": "livingproof-verifier-config/2.0.0",
+  "trial": {
+    "configuration": "playground",
+    "scenario": "walk-ramp-ada-decline@0.1.0",
+    "world": {
+      "id": "ramp-ada",
+      "version": "0.1.0"
+    }
+  }
+}

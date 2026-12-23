@@ -102,6 +102,42 @@ EXPECTED_SCENARIOS = {
         "scenario": "walk-hallway-watertight-doorway@0.1.0",
         "world": {"id": "hallway-open", "version": "0.8.0"},
     },
+    # Phase B real-world scenarios (#272): stairs, ramps and uneven floor, shaped like walk-hallway.
+    "climb-stairs-straight": {
+        "configuration": "playground",
+        "scenario": "climb-stairs-straight@0.1.0",
+        "world": {"id": "stairs-straight", "version": "0.1.0"},
+    },
+    "descend-stairs-straight": {
+        "configuration": "playground",
+        "scenario": "descend-stairs-straight@0.1.0",
+        "world": {"id": "stairs-straight", "version": "0.1.0"},
+    },
+    "walk-ramp-ada-incline": {
+        "configuration": "playground",
+        "scenario": "walk-ramp-ada-incline@0.1.0",
+        "world": {"id": "ramp-ada", "version": "0.1.0"},
+    },
+    "walk-ramp-ada-decline": {
+        "configuration": "playground",
+        "scenario": "walk-ramp-ada-decline@0.1.0",
+        "world": {"id": "ramp-ada", "version": "0.1.0"},
+    },
+    "walk-ramp-industrial-incline": {
+        "configuration": "playground",
+        "scenario": "walk-ramp-industrial-incline@0.1.0",
+        "world": {"id": "ramp-industrial", "version": "0.1.0"},
+    },
+    "hold-ramp-industrial-slope": {
+        "configuration": "playground",
+        "scenario": "hold-ramp-industrial-slope@0.1.0",
+        "world": {"id": "ramp-industrial", "version": "0.1.0"},
+    },
+    "walk-floor-uneven": {
+        "configuration": "playground",
+        "scenario": "walk-floor-uneven@0.1.0",
+        "world": {"id": "floor-uneven", "version": "0.1.0"},
+    },
 }
 
 
@@ -730,3 +766,75 @@ def test_phase_a_configs_pin_the_released_scenario_revision_and_world():
         checked += 1
     if checked == 0:
         pytest.skip("installed livingproof-scenario-parameters has no Phase A scenarios")
+
+
+# Phase B real-world scenarios (#272): stairs, ramps and uneven floor. Like the Phase A specs,
+# these omit ``command``, so the verifier records UNSUPPORTED (precondition scenario_supported)
+# unless the robot manifest names the scenario id.
+PHASE_B_SCENARIOS = (
+    "climb-stairs-straight",
+    "descend-stairs-straight",
+    "walk-ramp-ada-incline",
+    "walk-ramp-ada-decline",
+    "walk-ramp-industrial-incline",
+    "hold-ramp-industrial-slope",
+    "walk-floor-uneven",
+)
+PHASE_B_WORLDS = {
+    "climb-stairs-straight": "stairs-straight",
+    "descend-stairs-straight": "stairs-straight",
+    "walk-ramp-ada-incline": "ramp-ada",
+    "walk-ramp-ada-decline": "ramp-ada",
+    "walk-ramp-industrial-incline": "ramp-industrial",
+    "hold-ramp-industrial-slope": "ramp-industrial",
+    "walk-floor-uneven": "floor-uneven",
+}
+
+
+@pytest.mark.parametrize("scenario_id", PHASE_B_SCENARIOS)
+def test_phase_b_scenario_is_packaged_and_declared_supported(scenario_id: str):
+    """Each Phase B config ships through the robot_scenarios entry point and can run.
+
+    Dropping the config, or dropping its id from manifest.json ``scenarios``, fails here,
+    as the verifier would otherwise refuse the scenario before any trial.
+    """
+    config = livingproof_robot.load_scenario_config("g1", scenario_id)
+    assert livingproof_robot.validate_scenario_config(scenario_id, config) == config
+    assert config["format"] == "livingproof-verifier-config/2.0.0"
+    trial = config["trial"]
+    assert trial["scenario"].split("@")[0] == scenario_id
+    assert trial["world"]["id"] == PHASE_B_WORLDS[scenario_id]
+    assert not {"robot", "sim"} & set(trial)
+    assert "evaluators" not in config
+
+    manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
+    assert scenario_id in manifest["scenarios"]
+    selected = scenario_preview.select_scenarios(scenario_preview.load_packaged_configs("g1"), "")
+    assert scenario_id in selected
+
+
+def test_phase_b_configs_pin_the_released_scenario_revision_and_world():
+    """Each packaged Phase B config names the scenario revision and world it was released for.
+
+    Reads the installed scenario catalog (livingproof-scenario-parameters 5.6.0 or later) so a
+    config that points at another revision, or at a world version the scenario is not defined
+    on, fails.
+    """
+    parameters = pytest.importorskip("livingproof_scenario_parameters")
+    catalog = Path(parameters.__file__).resolve().parent / "scenarios"
+    configs = livingproof_robot.load_scenario_configs("g1")
+    checked = 0
+    for scenario_id in PHASE_B_SCENARIOS:
+        spec_path = catalog / scenario_id / "parameters.json"
+        if not spec_path.is_file():
+            continue  # Installed catalog predates robot-capability-specs 5.6.0.
+        spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        trial = configs[scenario_id]["trial"]
+        assert trial["scenario"] == f"{spec['scenario']['id']}@{spec['scenario']['revision']}"
+        assert trial["world"] == {
+            "id": spec["world"]["id"],
+            "version": spec["world"]["content_version"],
+        }
+        checked += 1
+    if checked == 0:
+        pytest.skip("installed livingproof-scenario-parameters has no Phase B scenarios")
