@@ -1,0 +1,46 @@
+{
+  "description": "Real Unitree G1 recordings for the G1 health adapter tests (#267), copied unchanged.",
+  "livingproof_health_fixtures": {
+    "source": "Living-Proof-Labs/livingproof-health tests/fixtures/observations (v1.8.0)",
+    "files": {
+      "mujoco-g1-sim.mcap": "sha256:0612bd4325c8ac69c0af176ac72d0f2aac88de5ee972d5d2b9d5930fa027ea1f",
+      "mujoco-g1-robot.mcap": "sha256:a209a8c3aee72fb68a57c03071e120a3889ab5249e191ecfb5e7571e1e71a355",
+      "gazebo-g1-sim.mcap": "sha256:682056aaf26654844cc2ccaa3a718d2117ee6b3e30b1fc0495b47e7dc2942c01",
+      "gazebo-g1-robot.mcap": "sha256:286dffd7d4116250865dde7dd6c211f601c5b996f962e450fc30f8f02c4d1d87"
+    }
+  },
+  "recordings": {
+    "mujoco-pass": {
+      "verdict": "PASS",
+      "simulator": "mujoco",
+      "simulator_version": "9.3.14",
+      "robot_version": "5.2.2.dev5",
+      "trial": "walk-straight-playground-g1-mujoco",
+      "ci_run": "https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/50590229809",
+      "sim-observations.mcap": "sha256:220f70a132c2d80f373469322126bb2ed5f2c1bb3f444b8b5908050c33704f56",
+      "observations.mcap": "sha256:f10f99030346595483857ac05417b30ee3acaee0b9f60f8fb95ef247de5c3f9c"
+    },
+    "mujoco-fail": {
+      "verdict": "FAIL",
+      "simulator": "mujoco",
+      "simulator_version": "9.3.14",
+      "robot_version": "5.2.2.dev5",
+      "trial": "g1-mujoco-turn-return",
+      "note": "Scenario FAIL (route limit and wall contact); the scenario fall check passed, the robot stayed upright.",
+      "ci_run": "https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/50590229809",
+      "sim-observations.mcap": "sha256:02f7240b64b864871113985960d8554a7eaa74952f381619faaeddf1a74d9d86",
+      "observations.mcap": "sha256:d7c393fad3025b261967dbc64c0a2442f657c74f96c23bcc6bcb339bc5d0c5cc"
+    },
+    "gazebo-pass": {
+      "verdict": "PASS",
+      "simulator": "gazebo",
+      "simulator_version": "2.7.5.dev5",
+      "robot_version": "5.0.18",
+      "trial": "gazebo-straight",
+      "ci_run": "https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/actions/runs/50992542581",
+      "sim-observations.mcap": "sha256:87f7d59fa9d3494a254877844a3137ed336d45efb1af80a6700ad42eae56efc3",
+      "observations.mcap": "sha256:453db140d7b0c081be6e1ee8cfc7702271bb6cfdb93bc4b6771a31730951413e"
+    }
+  },
+  "gazebo_fail": "No Gazebo G1 run with verdict FAIL is checked in upstream. The Gazebo FAIL case is synthetic: recorded gazebo-pass samples with the pelvis lowered to 0.3 m."
+}
