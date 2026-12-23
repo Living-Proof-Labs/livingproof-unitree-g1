@@ -42,6 +42,12 @@ def test_robot_manifest_declares_walk_hallway_and_walk_corner():
         "walk-corner",
         "walk-corner-left",
         "walk-corner-right",
+        "walk-hallway-coaming-step-over",
+        "walk-hallway-threshold-5cm",
+        "walk-hallway-threshold-15cm",
+        "walk-hallway-doorway-90cm",
+        "walk-hallway-doorway-80cm",
+        "walk-hallway-watertight-doorway",
     ]
 
     specs = json.loads((ROOT / "pins.json").read_text())["groups"]["specs"]

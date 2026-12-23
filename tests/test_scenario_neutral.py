@@ -31,7 +31,18 @@ ALLOW = {
 ALLOW_DIRS = (Path("verifier"),)
 LEGACY_EVIDENCE: set[Path] = set()
 ROBOT_MANIFEST = Path("manifest.json")
-DECLARED_SCENARIOS = ("walk-hallway", "walk-corner", "walk-corner-left", "walk-corner-right")
+DECLARED_SCENARIOS = (
+    "walk-hallway",
+    "walk-corner",
+    "walk-corner-left",
+    "walk-corner-right",
+    "walk-hallway-coaming-step-over",
+    "walk-hallway-threshold-5cm",
+    "walk-hallway-threshold-15cm",
+    "walk-hallway-doorway-90cm",
+    "walk-hallway-doorway-80cm",
+    "walk-hallway-watertight-doorway",
+)
 NAMES = re.compile(r"hallway|walk-hallway|hallway-open|\bcorner\b", re.IGNORECASE)
 SELECTING_KEYS = {"world", "scenario", "worlds", "scenarios"}
 
