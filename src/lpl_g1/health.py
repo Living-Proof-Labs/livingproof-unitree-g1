@@ -7,12 +7,22 @@ The adapter implements the livingproof-health 1.8.0 adapter contract
 `livingproof-health/1` observation snapshot:
 
 - `upright`: pelvis base height and tilt, against the G1 configuration profile's
-  nominal base height (0.73 m playground, 0.78 m stock) and fall base height (0.5 m).
+  nominal base height (0.73 m playground, 0.78 m stock) and fall base height (0.5 m),
+  and against a maximum pelvis tilt of 45 degrees from the world vertical.
+  Uprightness is evaluated across the trial so far: the minimum base height and peak
+  tilt of this observation and of every earlier simulator observation in the run's
+  observation directory, so a tip or fall earlier in the trial stays reported after it.
 - `joint_tracking`: measured joint positions versus `actuator_targets`. Simulator
   observations carry the joints and the robot observations (`/robot/observation`,
   recorded beside them as `observations.mcap`) carry the targets, so the adapter
   pairs them by timestamp through `observation_dir` when the snapshot has only one.
-- `contacts`: floor contacts and contacts of non-foot bodies (a fall indicator).
+- `contacts`: world contacts and contacts of non-foot bodies (a fall indicator).
+  Non-foot contacts count against any world surface (floor, stairs, ramps, landings,
+  thresholds, coamings, bumps, walls, obstacles), not only `floor`. Unitree G1 foot
+  geoms are `left_foot` and `right_foot`. MuJoCo records unnamed robot geoms, including
+  the visual meshes that touch the floor while walking, with an empty geom name, so an
+  unnamed contact with a world surface other than the floor counts as non-foot only
+  while the pelvis tilt is above 45 degrees.
 - `imu.local_linvel_pelvis`, `imu.gyro_pelvis`, `imu.orientation_pelvis`: pelvis IMU
   signals and their freshness.
 - Real-robot-only Unitree topics (`real_robot_only=True`): `/lowstate` BMS battery,
@@ -38,6 +48,26 @@ from lpl_g1 import ROOT
 
 CONFIGURATIONS = ("playground", "stock")
 DEFAULT_CONFIGURATION = "playground"
+
+# Maximum pelvis tilt from the world vertical that still counts as upright. Recorded
+# Unitree G1 walking stays below 12 degrees (peak 11.1 degrees on the Gazebo
+# walk-ramp-ada-incline run of release-qualification 52478015761), while a fall reaches
+# 45 degrees and beyond (peak 48.5 degrees on the Gazebo walk-floor-uneven run
+# 01a2c0d6-8f13-771a-8355-6603db2353e5).
+MAX_TILT_DEG = 45.0
+# Quaternion round-off can put an exactly 45 degree pose a few 1e-14 degrees above the
+# limit, so a tilt within this tolerance of the limit still counts as at the limit.
+_TILT_TOLERANCE_DEG = 1e-9
+
+
+def _exceeds_tilt_limit(tilt: float | None) -> bool:
+    return tilt is not None and tilt > MAX_TILT_DEG + _TILT_TOLERANCE_DEG
+
+
+MAX_TILT_SOURCE = (
+    "lpl_g1.health MAX_TILT_DEG (chosen: above the recorded Unitree G1 walking envelope, "
+    "peak 11.1 deg, and at the clearly fallen range of 45 deg and beyond)"
+)
 
 # Simulator and robot observations are recorded at the 50 Hz control rate (20 ms). A signal
 # older than five control periods (100 ms) at the evaluation time is stale.
@@ -80,6 +110,77 @@ REAL_ROBOT_ONLY_ITEMS = {
 }
 
 _FOOT_BODIES = ("left_foot", "right_foot")
+# Named Unitree G1 geoms in the Playground G1 MJCF (g1_mjx_feetonly.xml).
+_ROBOT_GEOMS = frozenset(
+    {
+        "left_foot",
+        "right_foot",
+        "left_thigh",
+        "right_thigh",
+        "left_shin",
+        "right_shin",
+        "left_hand_collision",
+        "right_hand_collision",
+    }
+)
+# Unitree G1 body names in the Playground G1 MJCF. Gazebo names unnamed colliders
+# "<body>_geom_<n>"; MuJoCo records unnamed geoms as "".
+_ROBOT_BODIES = frozenset(
+    {
+        "pelvis",
+        "left_hip_pitch_link",
+        "left_hip_roll_link",
+        "left_hip_yaw_link",
+        "left_knee_link",
+        "left_ankle_pitch_link",
+        "left_ankle_roll_link",
+        "right_hip_pitch_link",
+        "right_hip_roll_link",
+        "right_hip_yaw_link",
+        "right_knee_link",
+        "right_ankle_pitch_link",
+        "right_ankle_roll_link",
+        "waist_yaw_link",
+        "waist_roll_link",
+        "torso_link",
+        "left_shoulder_pitch_link",
+        "left_shoulder_roll_link",
+        "left_shoulder_yaw_link",
+        "left_elbow_link",
+        "left_wrist_roll_link",
+        "left_wrist_pitch_link",
+        "left_wrist_yaw_link",
+        "right_shoulder_pitch_link",
+        "right_shoulder_roll_link",
+        "right_shoulder_yaw_link",
+        "right_elbow_link",
+        "right_wrist_roll_link",
+        "right_wrist_pitch_link",
+        "right_wrist_yaw_link",
+    }
+)
+# The feet are the only geoms on the ankle roll links.
+_FOOT_LINKS = ("left_ankle_roll_link", "right_ankle_roll_link")
+_GAZEBO_GEOM_SUFFIX = "_geom_"
+# World geometry names declared by the livingproof worlds, used only when neither
+# side of a contact is a recognized Unitree G1 geom.
+_WORLD_PREFIXES = (
+    "floor",
+    "ground",
+    "stair",
+    "step",
+    "ramp",
+    "landing",
+    "threshold",
+    "coaming",
+    "wall",
+    "bump",
+    "debris",
+    "obstacle",
+    "jamb",
+    "platform",
+)
+_MCAP_CLOCK = "mcap-log-time"
 _target_cache: dict[tuple[str, int, int], dict[int, tuple[dict, int]]] = {}
 
 
@@ -138,6 +239,101 @@ def tilt_degrees(orientation: Mapping) -> float | None:
     return math.degrees(math.acos(cosine))
 
 
+def _gazebo_base(name: str) -> str | None:
+    base, sep, index = name.rpartition(_GAZEBO_GEOM_SUFFIX)
+    return base if sep and index.isdigit() else None
+
+
+def _is_foot(name: str) -> bool:
+    """Unitree G1 foot geoms, including Gazebo ankle-roll-link collider names."""
+    if name in _FOOT_BODIES:
+        return True
+    base = _gazebo_base(name)
+    return base is not None and base in _FOOT_BODIES + _FOOT_LINKS
+
+
+def _is_robot_geom(name: str) -> bool:
+    if name == "" or _is_foot(name) or name in _ROBOT_GEOMS or name in _ROBOT_BODIES:
+        return True
+    base = _gazebo_base(name)
+    return base is not None and (base in _ROBOT_BODIES or base in _ROBOT_GEOMS)
+
+
+def _is_world_geom(name: str) -> bool:
+    low = name.strip().lower()
+    return bool(low) and low.startswith(_WORLD_PREFIXES)
+
+
+def _robot_world_pair(a: str, b: str) -> tuple[str, str] | None:
+    """Return (robot_geom, world_geom) for a robot-world contact, else None.
+
+    Simulators record only contacts between the robot and the world, with the pair
+    sorted by name, so either side may be the robot. Robot self-contacts and
+    world-world pairs return None.
+    """
+    a_robot, b_robot = _is_robot_geom(a), _is_robot_geom(b)
+    if a_robot and not b_robot:
+        return a, b
+    if b_robot and not a_robot:
+        return b, a
+    if a_robot and b_robot:
+        return None
+    a_world, b_world = _is_world_geom(a), _is_world_geom(b)
+    if a_world and not b_world:
+        return b, a
+    if b_world and not a_world:
+        return a, b
+    return None
+
+
+_history_cache: dict[tuple[str, int, int], list[tuple[int, float | None, float | None]]] = {}
+
+
+def _trial_history(observation_dir, clock, time_ns):
+    """Return (time_ns, base height, tilt) of simulator observations up to time_ns.
+
+    Returns None when no sibling simulator recording can be read.
+    """
+    if observation_dir is None or clock not in (None, _MCAP_CLOCK):
+        return None
+    directory = Path(observation_dir)
+    for base in (directory, directory / "observation"):
+        path = base / "sim-observations.mcap"
+        if path.is_file():
+            break
+    else:
+        return None
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    cache_key = (str(path.resolve()), stat.st_mtime_ns, stat.st_size)
+    samples = _history_cache.get(cache_key)
+    if samples is None:
+        from livingproof_health.recording import read_mcap
+
+        samples = []
+        try:
+            for sample in read_mcap(path, topic="/sim/observation"):
+                at = sample.get("time_ns")
+                if type(at) is not int or at < 0:
+                    continue
+                pose = _items(sample).get("base_pose")
+                if not isinstance(pose, Mapping):
+                    continue
+                position = pose.get("position")
+                height = position.get("z") if isinstance(position, Mapping) else None
+                orientation = pose.get("orientation")
+                tilt = tilt_degrees(orientation) if isinstance(orientation, Mapping) else None
+                samples.append((at, height if _finite(height) else None, tilt))
+        except Exception:  # unreadable evidence is missing data, not health
+            return None
+        if len(_history_cache) > 8:
+            _history_cache.clear()
+        _history_cache[cache_key] = samples
+    return [entry for entry in samples if entry[0] <= time_ns]
+
+
 def _configuration(behavior) -> tuple[str, str | None]:
     if isinstance(behavior, Mapping) and behavior.get("configuration") is not None:
         name = behavior["configuration"]
@@ -152,31 +348,36 @@ class G1HealthAdapter:
 
     def declared_items(self) -> tuple[HealthItem, ...]:
         heights = {name: _profile_heights(name) for name in CONFIGURATIONS}
-        upright_thresholds = [
-            Threshold(
-                f"nominal_base_height.{name}",
-                heights[name]["nominal_base_height"]["value"],
-                "m",
-                ">=",
-                _source(name, "nominal_base_height"),
-            )
-            for name in CONFIGURATIONS
-        ] + [
-            Threshold(
-                f"fall_base_height.{name}",
-                heights[name]["fall_base_height"]["value"],
-                "m",
-                ">=",
-                _source(name, "fall_base_height"),
-            )
-            for name in CONFIGURATIONS
-        ]
+        upright_thresholds = (
+            [
+                Threshold(
+                    f"nominal_base_height.{name}",
+                    heights[name]["nominal_base_height"]["value"],
+                    "m",
+                    ">=",
+                    _source(name, "nominal_base_height"),
+                )
+                for name in CONFIGURATIONS
+            ]
+            + [
+                Threshold(
+                    f"fall_base_height.{name}",
+                    heights[name]["fall_base_height"]["value"],
+                    "m",
+                    ">=",
+                    _source(name, "fall_base_height"),
+                )
+                for name in CONFIGURATIONS
+            ]
+            + [Threshold("max_tilt_deg", MAX_TILT_DEG, "deg", "<=", MAX_TILT_SOURCE)]
+        )
         items = [
             HealthItem(
                 UPRIGHT,
                 "G1 pelvis upright: base height at or above the configuration's fall base "
-                "height (0.5 m) and tilt reported; nominal base height 0.73 m (playground) "
-                "/ 0.78 m (stock)",
+                "height (0.5 m) and pelvis tilt at or below 45 deg, evaluated across the "
+                "trial so far (minimum base height and peak tilt); nominal base height "
+                "0.73 m (playground) / 0.78 m (stock)",
                 unit="m",
                 thresholds=tuple(upright_thresholds),
                 stale_after_ns=STALE_AFTER_NS,
@@ -190,8 +391,8 @@ class G1HealthAdapter:
             ),
             HealthItem(
                 CONTACTS,
-                "G1 floor contacts and falls: number of contacts, bodies touching the floor, "
-                "and non-foot floor contacts",
+                "G1 world contacts and falls: number of contacts, bodies touching world "
+                "surfaces, and non-foot contacts against any world surface",
                 unit="count",
                 thresholds=tuple(
                     Threshold(
@@ -234,7 +435,7 @@ class G1HealthAdapter:
         configuration, configuration_error = _configuration(observation.behavior)
         observed = _snapshot_time(snapshot, observation.time_ns)
         results = [
-            self._upright(snapshot, configuration, configuration_error, observed),
+            self._upright(snapshot, observation, configuration, configuration_error, observed),
             self._joint_tracking(snapshot, observation, observed),
             self._contacts(snapshot, configuration, configuration_error, observed),
         ]
@@ -244,7 +445,7 @@ class G1HealthAdapter:
 
     # --- upright / posture -------------------------------------------------------------
 
-    def _upright(self, snapshot, configuration, configuration_error, observed):
+    def _upright(self, snapshot, observation, configuration, configuration_error, observed):
         if configuration_error:
             return _unknown(UPRIGHT, configuration_error)
         pose = _items(snapshot).get("base_pose")
@@ -259,23 +460,57 @@ class G1HealthAdapter:
         fall = heights["fall_base_height"]["value"]
         orientation = pose.get("orientation")
         tilt = tilt_degrees(orientation) if isinstance(orientation, Mapping) else None
+        # Across the trial so far: earlier simulator observations plus this one.
+        history = _trial_history(observation.observation_dir, observation.clock, observed)
+        heights_seen = [height]
+        tilts_seen = [tilt] if tilt is not None else []
+        earlier = 0
+        skipped_self = False
+        for at, past_height, past_tilt in history or ():
+            if not skipped_self and at == observed:
+                skipped_self = True  # this observation itself, recorded in the sibling file
+                continue
+            earlier += 1
+            if past_height is not None:
+                heights_seen.append(past_height)
+            if past_tilt is not None:
+                tilts_seen.append(past_tilt)
+        min_height = min(heights_seen)
+        peak_tilt = max(tilts_seen) if tilts_seen else None
+        tilted = _exceeds_tilt_limit(peak_tilt)
         value = {
             "base_height_m": height,
             "tilt_deg": tilt,
+            "min_base_height_m": min_height,
+            "peak_tilt_deg": peak_tilt,
+            "trial_samples_considered": earlier + 1,
             "configuration": configuration,
             "nominal_base_height_m": nominal,
             "fall_base_height_m": fall,
+            "max_tilt_deg": MAX_TILT_DEG,
             "below_nominal_base_height": height < nominal,
-            "fallen": height < fall,
+            "fallen": min_height < fall,
+            "tilted": tilted,
         }
-        if height < fall:
+        if min_height < fall:
+            when = "" if min_height == height else " earlier in the trial"
             return HealthItemResult(
                 UPRIGHT,
                 "attention",
                 value,
                 observed,
-                f"base height {height:.3f} m below the {configuration} fall base height "
-                f"{fall} m (fallen)",
+                f"base height {min_height:.3f} m{when} below the {configuration} fall base "
+                f"height {fall} m (fallen)",
+            )
+        if tilted:
+            when = "" if tilt is not None and peak_tilt == tilt else " earlier in the trial"
+            return HealthItemResult(
+                UPRIGHT,
+                "attention",
+                value,
+                observed,
+                f"pelvis tilt {peak_tilt:.1f} deg{when} above the maximum upright tilt "
+                f"{MAX_TILT_DEG:g} deg (tipped or fallen)",
             )
         if tilt is None:
             return HealthItemResult(
@@ -366,17 +601,52 @@ class G1HealthAdapter:
         if not isinstance(contacts, list):
             return _unknown(CONTACTS, "contacts not recorded in this observation")
         floor_bodies = set()
+        world_bodies = set()
+        unnamed_pairs = []
+        world_surfaces = set()
+        non_foot_surfaces = set()
         for contact in contacts:
             if not isinstance(contact, Mapping):
                 continue
             a, b = contact.get("geom_a"), contact.get("geom_b")
-            for body, other in ((a, b), (b, a)):
-                if isinstance(other, str) and other.startswith("floor") and isinstance(body, str):
-                    floor_bodies.add(body or "unnamed")
-        non_foot = sorted(b for b in floor_bodies if b not in _FOOT_BODIES and b != "unnamed")
+            if not isinstance(a, str) or not isinstance(b, str):
+                continue
+            pair = _robot_world_pair(a, b)
+            if pair is None:
+                continue
+            body, surface = pair
+            label = body or "unnamed"
+            if label == "unnamed":
+                unnamed_pairs.append((label, surface))
+            world_bodies.add(label)
+            world_surfaces.add(surface or "unnamed")
+            if surface.startswith("floor"):
+                floor_bodies.add(label)
+            if label != "unnamed" and not _is_foot(label):
+                non_foot_surfaces.add(surface or "unnamed")
         pose = _items(snapshot).get("base_pose")
         position = pose.get("position") if isinstance(pose, Mapping) else None
         height = position.get("z") if isinstance(position, Mapping) else None
+        orientation = pose.get("orientation") if isinstance(pose, Mapping) else None
+        tilt = tilt_degrees(orientation) if isinstance(orientation, Mapping) else None
+        # MuJoCo records every unnamed robot geom as "": the visual meshes (which can
+        # touch the floor, and unnamed geoms other surfaces, during normal walking) and
+        # the non-foot geoms alike. An unnamed contact with a world surface other than
+        # the floor is therefore counted as non-foot only while the pelvis is tipped
+        # past the upright tilt limit.
+        unnamed_tipped = (
+            "unnamed" in world_bodies
+            and tilt is not None
+            and _exceeds_tilt_limit(tilt)
+            and any(not surface.startswith("floor") for body, surface in unnamed_pairs)
+        )
+        if unnamed_tipped:
+            non_foot_surfaces.update(
+                surface for body, surface in unnamed_pairs if not surface.startswith("floor")
+            )
+        non_foot = sorted(
+            b for b in world_bodies if not _is_foot(b) and (b != "unnamed" or unnamed_tipped)
+        )
         fall = None
         if not configuration_error:
             fall = _profile_heights(configuration)["fall_base_height"]["value"]
@@ -384,7 +654,12 @@ class G1HealthAdapter:
         value = {
             "contact_count": len(contacts),
             "floor_contact_bodies": sorted(floor_bodies),
-            "non_foot_floor_contacts": non_foot,
+            "world_contact_bodies": sorted(world_bodies),
+            "world_contact_surfaces": sorted(world_surfaces),
+            "non_foot_floor_contacts": sorted(
+                b for b in floor_bodies if not _is_foot(b) and b != "unnamed"
+            ),
+            "non_foot_world_contacts": non_foot,
             "base_height_m": height if _finite(height) else None,
             "fallen_by_base_height": fallen if _finite(height) and fall is not None else None,
         }
@@ -402,7 +677,10 @@ class G1HealthAdapter:
                 "attention",
                 value,
                 observed,
-                "non-foot bodies touching the floor: " + ", ".join(non_foot),
+                "non-foot bodies touching world surfaces ("
+                + ", ".join(sorted(non_foot_surfaces))
+                + "): "
+                + ", ".join(non_foot),
             )
         if state == "partial":
             return HealthItemResult(
