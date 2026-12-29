@@ -98,7 +98,7 @@ jobs:
       # while LIVINGPROOF_UNITREE_G1_ROOT still names the stale tree, so the copy unsets it.
       - name: Add the G1 robot to the pinned Living Proof image
         id: image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@7c628a9b49dc595a6a70b74d43794fad0fdc3763 # v17.9.25
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@c80198fdbe65543e6d575d44e879935a9e596233 # v17.9.26
         with:
           step: prepare-image
           base-image: ghcr.io/living-proof-labs/livingproof:17.9.26@sha256:b2e6626043710ed62b10685b5c8dc2e6a652affe876e0774afce2d367698655e
@@ -108,7 +108,7 @@ jobs:
           post-install: env -u LIVINGPROOF_UNITREE_G1_ROOT python -c 'import shutil, sys; from pathlib import Path; import lpl_g1; root = Path(sys.argv[1]); bundle = Path(lpl_g1.__file__).resolve().parent / "_runtime_data"; files = [path for path in bundle.rglob("*") if path.is_file()]; assert files, "installed G1 wheel has no bundled runtime data"; [dest.parent.mkdir(parents=True, exist_ok=True) or shutil.copyfile(asset, dest) for asset in files for dest in [root / asset.relative_to(bundle)]]' /opt/livingproof-g1
           writable-dirs: /opt/livingproof-g1/.cache/g1-model
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@7c628a9b49dc595a6a70b74d43794fad0fdc3763 # v17.9.25
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@c80198fdbe65543e6d575d44e879935a9e596233 # v17.9.26
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
