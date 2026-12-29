@@ -134,6 +134,8 @@ def test_upright_thresholds_carry_both_configuration_heights_with_sources():
     assert bounds["fall_base_height.playground"].value == 0.5
     assert bounds["fall_base_height.stock"].value == 0.5
     for name, bound in bounds.items():
+        if name == "max_tilt_deg":
+            continue
         configuration, key = name.split(".")[1], name.split(".")[0]
         profile = json.loads((ROOT / "configurations" / f"{configuration}.json").read_text())
         assert bound.value == profile["locomotion"][key]["value"]
@@ -437,3 +439,227 @@ def test_real_robot_items_reported_when_recorded():
     assert items["real.battery"]["value"] == 87.5
     assert items["real.motor_temperature"]["status"] == "nominal"
     assert items["real.motor_torque"]["status"] == "unknown"
+
+
+# --- #283: body tilt in upright and non-foot contacts on any world surface -----------------
+
+
+def _tilted(snapshot, tilt_deg, height=None):
+    """Synthetic pose rotated by tilt_deg about the world x axis (roll)."""
+    out = deepcopy(snapshot)
+    half = math.radians(tilt_deg) / 2.0
+    out["items"]["base_pose"]["orientation"] = {
+        "w": math.cos(half),
+        "x": math.sin(half),
+        "y": 0.0,
+        "z": 0.0,
+    }
+    if height is not None:
+        out["items"]["base_pose"]["position"]["z"] = height
+    return out
+
+
+def _write_sim_recording(directory: Path, snapshots) -> Path:
+    from mcap.reader import make_reader
+    from mcap.writer import Writer
+
+    with open(DATA / "mujoco-g1-sim.mcap", "rb") as f:
+        schema = next(iter(make_reader(f).get_summary().schemas.values()))
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / "sim-observations.mcap"
+    with open(path, "wb") as f:
+        writer = Writer(f)
+        writer.start()
+        sid = writer.register_schema(schema.name, schema.encoding, schema.data)
+        cid = writer.register_channel(SIM_OBSERVATION_TOPIC, "json", sid)
+        for step, snapshot in enumerate(snapshots):
+            time_ns = snapshot["time_ns"]
+            pose = snapshot["items"]["base_pose"]
+            position, orientation = pose["position"], pose["orientation"]
+            message = {
+                "step": step,
+                "time_s": time_ns / S,
+                "values": {
+                    "base_pose": {
+                        "position": [position["x"], position["y"], position["z"]],
+                        "quaternion": [orientation[k] for k in ("w", "x", "y", "z")],
+                    },
+                    "contacts": snapshot["items"]["contacts"],
+                },
+            }
+            writer.add_message(
+                cid, log_time=time_ns, publish_time=time_ns, data=json.dumps(message).encode()
+            )
+        writer.finish()
+    return path
+
+
+def _at(snapshot, step):
+    out = deepcopy(snapshot)
+    out["time_ns"] = step * 20_000_000
+    return out
+
+
+def test_upright_declares_the_maximum_tilt_threshold():
+    from lpl_g1 import health as health_mod
+
+    (upright,) = [i for i in G1HealthAdapter().declared_items() if i.id == "upright"]
+    (tilt,) = [t for t in upright.thresholds if t.name == "max_tilt_deg"]
+    assert tilt.value == health_mod.MAX_TILT_DEG == 45.0
+    assert tilt.unit == "deg" and tilt.comparison == "<="
+    assert tilt.source
+
+
+@pytest.mark.parametrize("configuration", ["playground", "stock"])
+def test_elevated_fallen_pose_on_stairs_is_attention_by_tilt(configuration):
+    # Elevated fallen pose (as on the live T1 climb-stairs-straight fall, 63.9 deg final
+    # and 65.7 deg peak): tilted past 45 deg while the pelvis stays above the G1 0.5 m
+    # fall base height.
+    sample = _sim(DATA / "mujoco-g1-sim.mcap")[-1]
+    for tilt_deg in (63.9, 65.7):
+        upright = _evaluate(
+            _tilted(sample, tilt_deg, height=0.56), behavior={"configuration": configuration}
+        )["upright"]
+        assert upright["status"] == "attention"
+        assert upright["value"]["fallen"] is False
+        assert upright["value"]["tilted"] is True
+        assert upright["value"]["tilt_deg"] == pytest.approx(tilt_deg, abs=0.05)
+        assert upright["value"]["max_tilt_deg"] == 45.0
+        assert "tilt" in upright["reason"]
+
+
+def test_tilt_at_the_limit_is_nominal_and_just_above_is_attention():
+    sample = _sim(DATA / "mujoco-g1-sim.mcap")[0]
+    at_limit = _evaluate(_tilted(sample, 45.0, height=0.56))["upright"]
+    assert at_limit["status"] == "nominal"
+    assert at_limit["value"]["tilted"] is False
+    above = _evaluate(_tilted(sample, 45.01, height=0.56))["upright"]
+    assert above["status"] == "attention"
+    assert above["value"]["tilted"] is True
+
+
+def test_mid_trial_tip_that_recovers_stays_attention_across_the_trial(tmp_path):
+    base = _sim(DATA / "mujoco-g1-sim.mcap")[0]
+    standing = _at(base, 0)
+    tipped = _at(_tilted(base, 65.7, height=0.56), 1)
+    recovered = _at(_tilted(base, 3.0, height=0.75), 2)
+    _write_sim_recording(tmp_path, [standing, tipped, recovered])
+    # Without the trial recording only this observation is known.
+    assert _evaluate(recovered)["upright"]["status"] == "nominal"
+    upright = _evaluate(recovered, observation_dir=tmp_path)["upright"]
+    assert upright["status"] == "attention"
+    assert upright["value"]["peak_tilt_deg"] == pytest.approx(65.7, abs=0.05)
+    assert upright["value"]["tilt_deg"] == pytest.approx(3.0, abs=0.05)
+    assert upright["value"]["trial_samples_considered"] == 3
+    assert "earlier in the trial" in upright["reason"]
+    # The same recording is found under observation/ as in published run folders.
+    nested = tmp_path / "run"
+    (nested / "observation").mkdir(parents=True)
+    (tmp_path / "sim-observations.mcap").rename(nested / "observation" / "sim-observations.mcap")
+    assert _evaluate(recovered, observation_dir=nested)["upright"]["status"] == "attention"
+    # The tip has not happened yet at the first sample.
+    first = _evaluate(standing, observation_dir=nested)["upright"]
+    assert first["status"] == "nominal"
+    assert first["value"]["trial_samples_considered"] == 1
+
+
+def test_mid_trial_low_base_height_that_recovers_stays_attention(tmp_path):
+    base = _sim(DATA / "mujoco-g1-sim.mcap")[0]
+    low = _at(_fallen(base, height=0.30), 1)
+    recovered = _at(base, 2)
+    _write_sim_recording(tmp_path, [_at(base, 0), low, recovered])
+    upright = _evaluate(recovered, observation_dir=tmp_path)["upright"]
+    assert upright["status"] == "attention"
+    assert upright["value"]["min_base_height_m"] == pytest.approx(0.30)
+    assert upright["value"]["fallen"] is True
+    assert "earlier in the trial" in upright["reason"]
+
+
+def test_trial_history_ignores_unreadable_recording_and_other_clocks(tmp_path):
+    sample = _sim(DATA / "mujoco-g1-sim.mcap")[0]
+    (tmp_path / "sim-observations.mcap").write_bytes(b"not an mcap file")
+    assert _evaluate(sample, observation_dir=tmp_path)["upright"]["status"] == "nominal"
+    directory = tmp_path / "clock"
+    _write_sim_recording(directory, [_at(_tilted(sample, 70.0), 0), _at(sample, 1)])
+    later = _at(sample, 1)
+    assert _evaluate(later, observation_dir=directory)["upright"]["status"] == "attention"
+    assert (
+        _evaluate(later, observation_dir=directory, clock="wall-clock")["upright"]["status"]
+        == "nominal"
+    )
+
+
+@pytest.mark.parametrize("surface", ["floor", "stair-1", "ramp-ada", "landing-top"])
+def test_nominal_walking_pose_with_foot_contacts_on_world_surfaces_is_nominal(surface):
+    sample = _tilted(_sim(DATA / "gazebo-g1-sim.mcap")[0], 8.0)
+    sample["items"]["contacts"] = [
+        {"geom_a": surface, "geom_b": "left_foot", "depth": 0.001},
+        {"geom_a": "right_foot", "geom_b": surface, "depth": 0.001},
+        {"geom_a": "left_ankle_roll_link_geom_0", "geom_b": surface, "depth": 0.001},
+        {"geom_a": "", "geom_b": surface, "depth": 0.001},  # MuJoCo unnamed visual mesh
+    ]
+    items = _evaluate(sample)
+    assert items["upright"]["status"] == "nominal"
+    assert items["contacts"]["status"] == "nominal"
+    assert items["contacts"]["value"]["non_foot_world_contacts"] == []
+
+
+@pytest.mark.parametrize(
+    "surface", ["stair-1", "ramp-1", "threshold-1", "wall-1", "obstacle-1", "coaming"]
+)
+@pytest.mark.parametrize(
+    "body",
+    [
+        "pelvis",
+        "torso_link",
+        "left_shin",
+        "left_knee_link_geom_1",
+        "right_hip_yaw_link_geom_0",
+        "left_hand_collision",
+        "right_wrist_yaw_link_geom_2",
+    ],
+)
+def test_named_non_foot_contacts_on_any_world_surface_are_attention(surface, body):
+    sample = deepcopy(_sim(DATA / "gazebo-g1-sim.mcap")[0])
+    pair = sorted((body, surface))
+    sample["items"]["contacts"].append({"geom_a": pair[0], "geom_b": pair[1], "depth": 0.01})
+    contacts = _evaluate(sample)["contacts"]
+    assert contacts["status"] == "attention"
+    assert contacts["value"]["non_foot_world_contacts"] == [body]
+    assert body in contacts["value"]["world_contact_bodies"]
+    assert surface in contacts["value"]["world_contact_surfaces"]
+    assert surface in contacts["reason"]
+
+
+def test_unnamed_mujoco_contacts_on_stairs_count_only_while_tipped():
+    base = _sim(DATA / "mujoco-g1-sim.mcap")[0]
+    walking = _tilted(base, 3.5)
+    walking["items"]["contacts"] = [{"geom_a": "", "geom_b": "stair-1", "depth": 0.003}]
+    assert _evaluate(walking)["contacts"]["status"] == "nominal"
+    # Elevated fallen pose: unnamed non-foot stair contacts while tilted past 45 deg.
+    fallen = _tilted(base, 63.9, height=0.56)
+    fallen["items"]["contacts"] = [
+        {"geom_a": "", "geom_b": "stair-1", "depth": 0.0001},
+        {"geom_a": "", "geom_b": "stair-2", "depth": 0.0001},
+        {"geom_a": "", "geom_b": "floor", "depth": 0.0001},
+    ]
+    items = _evaluate(fallen)
+    assert items["upright"]["status"] == "attention"
+    contacts = items["contacts"]
+    assert contacts["status"] == "attention"
+    assert contacts["value"]["non_foot_world_contacts"] == ["unnamed"]
+    assert "stair-1" in contacts["reason"]
+
+
+def test_elevated_fallen_pose_with_named_stair_contacts_flags_upright_and_contacts():
+    sample = _tilted(_sim(DATA / "gazebo-g1-sim.mcap")[0], 63.9, height=0.56)
+    sample["items"]["contacts"] = [
+        {"geom_a": "pelvis_geom_0", "geom_b": "stair-1", "depth": 0.002},
+        {"geom_a": "right_shin", "geom_b": "stair-2", "depth": 0.001},
+        {"geom_a": "left_foot", "geom_b": "stair-1", "depth": 0.001},
+    ]
+    items = _evaluate(sample)
+    assert items["upright"]["status"] == "attention"
+    assert items["contacts"]["status"] == "attention"
+    assert items["contacts"]["value"]["non_foot_world_contacts"] == ["pelvis_geom_0", "right_shin"]
+    assert items["contacts"]["value"]["non_foot_floor_contacts"] == []
