@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 env:
-  RUNTIME_IMAGE: ghcr.io/living-proof-labs/livingproof:17.9.26@sha256:b2e6626043710ed62b10685b5c8dc2e6a652affe876e0774afce2d367698655e
+  RUNTIME_IMAGE: ghcr.io/living-proof-labs/livingproof:17.9.27@sha256:e94d986e6ef8422a8fe813b0478d662f27bf7be560866c165281ea10713f511f
 
 jobs:
   plan:
@@ -104,7 +104,7 @@ jobs:
           (cd "$RUNNER_TEMP/g1-wheel" && sha256sum *.whl > SHA256SUMS)
       - name: Overlay candidate G1 wheel onto pinned Living Proof image
         id: image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@c80198fdbe65543e6d575d44e879935a9e596233 # v17.9.26
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@b06cb344ea2e86a2e486f62d654634358de512c8 # v17.9.27
         with:
           step: prepare-image
           base-image: ${{ env.RUNTIME_IMAGE }}
@@ -114,7 +114,7 @@ jobs:
           post-install: env -u LIVINGPROOF_UNITREE_G1_ROOT python -c 'import shutil, sys; from pathlib import Path; import lpl_g1; root = Path(sys.argv[1]); bundle = Path(lpl_g1.__file__).resolve().parent / "_runtime_data"; files = [path for path in bundle.rglob("*") if path.is_file()]; assert files, "installed G1 wheel has no bundled runtime data"; [dest.parent.mkdir(parents=True, exist_ok=True) or shutil.copyfile(asset, dest) for asset in files for dest in [root / asset.relative_to(bundle)]]' /opt/livingproof-g1
           writable-dirs: /opt/livingproof-g1/.cache/g1-model
       - name: Put the overlaid image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@c80198fdbe65543e6d575d44e879935a9e596233 # v17.9.26
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@b06cb344ea2e86a2e486f62d654634358de512c8 # v17.9.27
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
