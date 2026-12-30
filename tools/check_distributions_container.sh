@@ -19,7 +19,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 scratch="$work/scratch"
 metadata="$work/metadata"
-mkdir -p "$scratch/home" "$scratch/tmp" "$metadata"
+mkdir -p "$scratch/home" "$scratch/tmp" "$scratch/asset-cache" "$metadata"
 # Execute the unchanged released shared checker, with its official constraints.
 base=https://raw.githubusercontent.com/Living-Proof-Labs/collaboration-guidelines/8fcc5d80015e27a71d4ee29740a8efc5fcddb09b/.github/actions/check-pypi-metadata
 for file in check.mjs uploader-constraints.txt; do
@@ -48,6 +48,7 @@ docker run --rm --init --read-only --cap-drop ALL --security-opt no-new-privileg
   --user "$(id -u):$(id -g)" --tmpfs /tmp:rw,mode=1777 "${mounts[@]}" \
   -e HOME=/scratch/home -e TMPDIR=/scratch/tmp -e UV_CACHE_DIR=/scratch/cache \
   -e UV_PROJECT_ENVIRONMENT=/scratch/unused -e UV_PYTHON_DOWNLOADS=never \
+  -e LPL_G1_ASSET_CACHE=/scratch/asset-cache \
   -w /source "$image" bash -euc '
     python3 -c "import sys; assert sys.version_info[:2] == (3, 12)"
     python3 --version

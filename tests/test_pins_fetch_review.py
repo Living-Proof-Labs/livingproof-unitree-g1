@@ -15,11 +15,17 @@ import json
 import logging
 import os
 from email.message import EmailMessage
+import importlib.util
 from pathlib import Path
 
 import pytest
 
-from lpl_g1 import pins
+_SPEC = importlib.util.spec_from_file_location(
+    "lpl_g1_fetch_assets", Path(__file__).resolve().parents[1] / "tools" / "fetch_assets.py"
+)
+assert _SPEC is not None and _SPEC.loader is not None
+pins = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(pins)
 
 URL = "https://raw.githubusercontent.com/o/r/c/a.txt"
 PAYLOAD = b"pinned"
@@ -94,8 +100,8 @@ def test_fetch_retries_truncated_body_with_no_content_length_using_pin_bytes(
             return _Response(short, content_length=None)
         return _Response(PAYLOAD, content_length=None)
 
-    caplog.set_level(logging.WARNING, logger="lpl_g1.pins")
-    assert pins.fetch(tmp_path, opener) == [dest]
+    caplog.set_level(logging.WARNING, logger="lpl_g1_fetch_assets")
+    assert pins.fetch(tmp_path, opener) == [("g", "a.txt", dest)]
     assert dest.read_bytes() == PAYLOAD
     assert calls == [URL, URL]
     assert sleeps == [10.0]
@@ -142,7 +148,7 @@ def test_fetch_does_not_redownload_a_matching_cache(tmp_path, clock):
         calls.append(url)
         raise AssertionError("opener should not run for a cache hit")
 
-    assert pins.fetch(tmp_path, opener) == [dest]
+    assert pins.fetch(tmp_path, opener) == [("g", "a.txt", dest)]
     assert dest.read_bytes() == PAYLOAD
     assert calls == []
     assert sleeps == []
@@ -162,8 +168,8 @@ def test_fetch_ignores_unusable_content_length_and_uses_pin_bytes(tmp_path, cloc
             return _Response(PAYLOAD[:3], content_length="not-a-number")
         return _Response(PAYLOAD, content_length=len(PAYLOAD))
 
-    caplog.set_level(logging.WARNING, logger="lpl_g1.pins")
-    assert pins.fetch(tmp_path, opener) == [dest]
+    caplog.set_level(logging.WARNING, logger="lpl_g1_fetch_assets")
+    assert pins.fetch(tmp_path, opener) == [("g", "a.txt", dest)]
     assert dest.read_bytes() == PAYLOAD
     assert calls == [URL, URL]
     assert sleeps == [10.0]
@@ -188,8 +194,8 @@ def test_fetch_checksums_a_pin_sized_body_when_content_length_is_wrong(tmp_path,
         calls.append(url)
         return _Response(PAYLOAD, content_length=len(PAYLOAD) + 1)
 
-    caplog.set_level(logging.WARNING, logger="lpl_g1.pins")
-    assert pins.fetch(tmp_path, opener) == [dest]
+    caplog.set_level(logging.WARNING, logger="lpl_g1_fetch_assets")
+    assert pins.fetch(tmp_path, opener) == [("g", "a.txt", dest)]
     assert dest.read_bytes() == PAYLOAD
     assert calls == [URL]
     assert sleeps == []

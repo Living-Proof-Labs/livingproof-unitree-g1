@@ -177,7 +177,7 @@ def runner(root: Path = ROOT) -> PolicyRunner:
     if not path.is_file():
         raise FileNotFoundError(
             f"{path} is missing. Prepare the G1 runtime with "
-            f"`python -m lpl_g1.runtime <new directory> --fetch` and set {RUNTIME_ROOT_ENV} "
+            f"`python -m lpl_g1.runtime <new directory>` and set {RUNTIME_ROOT_ENV} "
             "to it."
         )
     if sha256(path) != digest:

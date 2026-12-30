@@ -37,6 +37,8 @@ jobs:
           /usr/bin/python3 --version
           uv --version
           uv sync --locked --python /usr/bin/python3
+      - name: Fetch and verify pinned upstream assets for tests
+        run: uv run --no-sync python tools/fetch_assets.py
       - name: Test
         env:
           TEST_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -94,8 +96,8 @@ jobs:
       # ships verifier and Run Integrity, so nothing else is installed into it. Robot and simulator
       # packages stay at the versions already in the image.
       # The image's prepared runtime is the previously released package. Copy this wheel's
-      # bundled data over that root and leave fetched assets in place. Importing lpl_g1 fails
-      # while LIVINGPROOF_UNITREE_G1_ROOT still names the stale tree, so the copy unsets it.
+      # bundled data and assets offline over that root. Importing lpl_g1 fails while
+      # LIVINGPROOF_UNITREE_G1_ROOT still names the stale tree, so the copy unsets it.
       - name: Add the G1 robot to the pinned Living Proof image
         id: image
         uses: Living-Proof-Labs/livingproof/.github/actions/system-test@2eb39991b7e48c32b902124ec6b1a713b8331c68 # v17.9.29
@@ -105,7 +107,7 @@ jobs:
           wheel-dir: ${{ runner.temp }}/g1-wheel
           env: |
             LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
-          post-install: env -u LIVINGPROOF_UNITREE_G1_ROOT python -c 'import shutil, sys; from pathlib import Path; import lpl_g1; root = Path(sys.argv[1]); bundle = Path(lpl_g1.__file__).resolve().parent / "_runtime_data"; files = [path for path in bundle.rglob("*") if path.is_file()]; assert files, "installed G1 wheel has no bundled runtime data"; [dest.parent.mkdir(parents=True, exist_ok=True) or shutil.copyfile(asset, dest) for asset in files for dest in [root / asset.relative_to(bundle)]]' /opt/livingproof-g1
+          post-install: env -u LIVINGPROOF_UNITREE_G1_ROOT python -c 'import shutil, sys; from pathlib import Path; import lpl_g1; from lpl_g1 import BUNDLED_ASSETS, pins; root = Path(sys.argv[1]); bundle = Path(lpl_g1.__file__).resolve().parent / "_runtime_data"; files = [path for path in bundle.rglob("*") if path.is_file()]; assert files, "installed G1 wheel has no bundled runtime data"; pins.validate_bundled_assets(BUNDLED_ASSETS, bundle / "pins.json"); [dest.parent.mkdir(parents=True, exist_ok=True) or shutil.copyfile(asset, dest) for asset in files for dest in [root / asset.relative_to(bundle)]]; pins.materialize(root, BUNDLED_ASSETS, manifest_path=bundle / "pins.json")' /opt/livingproof-g1
           writable-dirs: /opt/livingproof-g1/.cache/g1-model
       - name: Put the image command first on PATH
         uses: Living-Proof-Labs/livingproof/.github/actions/system-test@2eb39991b7e48c32b902124ec6b1a713b8331c68 # v17.9.29

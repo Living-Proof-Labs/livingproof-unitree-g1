@@ -7,6 +7,7 @@ artifacts/
 .cache/
 # Downloaded models and controllers (fetched by pin, never committed)
 downloads/
+src/lpl_g1/_assets/
 
 .venv-docs/
 MUJOCO_LOG.TXT

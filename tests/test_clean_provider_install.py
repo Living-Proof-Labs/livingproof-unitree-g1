@@ -47,9 +47,7 @@ def test_clean_wheel_install_resolves_g1_without_the_simulator(tmp_path: Path):
     )
     runtime = tmp_path / "runtime"
     _run([str(python), "-I", "-m", "lpl_g1.runtime", str(runtime)])
-    cache = ROOT / ".cache"
-    assert cache.is_dir(), "the session fixture must have fetched the pins"
-    shutil.copytree(cache, runtime / ".cache")
+    assert (runtime / ".cache").is_dir(), "lpl_g1.runtime must materialize bundled assets offline"
     expected_scenarios = {
         path.stem: json.loads(path.read_text(encoding="utf-8"))
         for path in sorted((ROOT / "verifier" / "scenarios").glob("*.json"))

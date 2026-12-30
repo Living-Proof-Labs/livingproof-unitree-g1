@@ -6,6 +6,7 @@ from pathlib import Path
 
 _PACKAGE = Path(__file__).resolve().parent
 _BUNDLED_ROOT = _PACKAGE / "_runtime_data"
+BUNDLED_ASSETS = _PACKAGE / "_assets"
 RUNTIME_ROOT_ENV = "LIVINGPROOF_UNITREE_G1_ROOT"
 
 
