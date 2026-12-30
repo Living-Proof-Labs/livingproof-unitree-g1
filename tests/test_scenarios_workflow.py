@@ -365,6 +365,33 @@ def test_scenarios_workflow_is_manual_non_blocking_and_pinned():
     assert "${{ env.RUNTIME_IMAGE }}" in text
 
 
+def test_scenarios_workflow_assembles_report_with_report_action():
+    doc = yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    report_steps = doc["jobs"]["report"]["steps"]
+    merge_idx = next(
+        i
+        for i, step in enumerate(report_steps)
+        if step.get("name") == "Merge recorded scenario results"
+    )
+    assemble_idx = next(
+        i
+        for i, step in enumerate(report_steps)
+        if step.get("uses", "").startswith("Living-Proof-Labs/report-action@")
+    )
+    assert merge_idx < assemble_idx
+    assemble_step = report_steps[assemble_idx]
+    assert assemble_step["with"] == {
+        "results-dir": "${{ runner.temp }}/g1-results-merged",
+        "rebuild-index": "true",
+        "output": "${{ runner.temp }}/scenario-report",
+        "image": "${{ env.RUNTIME_IMAGE }}",
+    }
+    for step in report_steps:
+        run_script = step.get("run", "")
+        assert "results index rebuild" not in run_script
+        assert "report assemble" not in run_script
+
+
 def test_scenario_preview_edge_cases(tmp_path: Path):
     # validate_envelope rejects non-finite numbers, non-string keys, and mismatched scenarios.
     with pytest.raises(scenario_preview.ScenarioPreviewError, match="Non-finite"):
