@@ -81,6 +81,17 @@ def test_release_source_archive_builds_the_tag_version(tmp_path):
         tar.extractall(tmp_path / "archive", filter="data")
     source = tmp_path / "archive" / f"src-{release}"
     assert not (source / ".git").exists()
+    import json
+
+    pins_doc = json.loads((ROOT / "pins.json").read_text(encoding="utf-8"))
+    for group in pins_doc["groups"].values():
+        for rel_path in group["files"]:
+            src = ROOT / group["dest"] / rel_path
+            if src.is_file():
+                for target_root in (source, clone):
+                    dst = target_root / group["dest"] / rel_path
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(src, dst)
     assert _wheel_version(source, tmp_path / "from-archive") == release
     archival = (source / ".git_archival.txt").read_text()
     assert f"describe-name: v{release}" in archival, archival

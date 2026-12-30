@@ -75,12 +75,13 @@ def test_the_entry_point_is_declared_in_the_package_metadata():
     assert project["entry-points"]["livingproof.robots"] == {"g1": "lpl_g1.robot:make_robot"}
 
 
-def test_runtime_fetches_through_the_local_pins():
-    """Asset download stays in this package. The runtime module does not import the simulator."""
+def test_runtime_materializes_offline_through_the_local_pins():
+    """Runtime prepares bundled assets offline and never imports a simulator or HTTP fetcher."""
     source = (ROOT / "src/lpl_g1/runtime.py").read_text(encoding="utf-8")
     assert "livingproof_sim" not in source
     assert "import mujoco" not in source and "import torch" not in source
-    assert "from lpl_g1.pins import fetch" in source
+    assert "from lpl_g1.pins import materialize, validate_bundled_assets" in source
+    assert "fetch_pins" not in source and "urllib" not in source
 
 
 def test_make_robot_takes_no_arguments_and_returns_a_fresh_robot():

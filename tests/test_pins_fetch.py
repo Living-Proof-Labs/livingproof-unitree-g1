@@ -10,11 +10,17 @@ import os
 import urllib.error
 from datetime import datetime, timezone
 from email.message import EmailMessage
+import importlib.util
 from pathlib import Path
 
 import pytest
 
-from lpl_g1 import pins
+_SPEC = importlib.util.spec_from_file_location(
+    "lpl_g1_fetch_assets", Path(__file__).resolve().parents[1] / "tools" / "fetch_assets.py"
+)
+assert _SPEC is not None and _SPEC.loader is not None
+pins = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(pins)
 
 URL = "https://raw.githubusercontent.com/o/r/c/a.txt"
 PAYLOAD = b"pinned"
@@ -125,8 +131,8 @@ def test_fetch_retries_resets_and_503_then_verifies(tmp_path, clock, caplog):
             raise _http_error(url, 503)
         return _Body(PAYLOAD)
 
-    caplog.set_level(logging.WARNING, logger="lpl_g1.pins")
-    assert pins.fetch(tmp_path, opener) == [dest]
+    caplog.set_level(logging.WARNING, logger="lpl_g1_fetch_assets")
+    assert pins.fetch(tmp_path, opener) == [("g", "a.txt", dest)]
     assert dest.read_bytes() == PAYLOAD
     assert calls == [URL, URL, URL, URL]
     assert sleeps == [10.0, 20.0, 40.0]
@@ -150,7 +156,7 @@ def test_fetch_honours_retry_after_on_429(tmp_path, clock):
             raise _http_error(url, 429, retry_after="7")
         return _Body(PAYLOAD)
 
-    assert pins.fetch(tmp_path, opener) == [tmp_path / ".cache/g/a.txt"]
+    assert pins.fetch(tmp_path, opener) == [("g", "a.txt", tmp_path / ".cache/g/a.txt")]
     assert calls == [URL, URL]
     assert sleeps == [7.0]
     assert spans == []
@@ -173,7 +179,7 @@ def test_fetch_honours_an_http_date_retry_after(tmp_path, clock, monkeypatch):
             raise _http_error(url, 503, retry_after="Wed, 11 Nov 2026 12:00:09 GMT")
         return _Body(PAYLOAD)
 
-    assert pins.fetch(tmp_path, opener) == [tmp_path / ".cache/g/a.txt"]
+    assert pins.fetch(tmp_path, opener) == [("g", "a.txt", tmp_path / ".cache/g/a.txt")]
     assert sleeps == [9.0]
     assert spans == []
 
@@ -189,8 +195,8 @@ def test_fetch_caps_a_huge_retry_after(tmp_path, clock, caplog):
             raise _http_error(url, 429, retry_after="999999")
         return _Body(PAYLOAD)
 
-    caplog.set_level(logging.WARNING, logger="lpl_g1.pins")
-    assert pins.fetch(tmp_path, opener) == [tmp_path / ".cache/g/a.txt"]
+    caplog.set_level(logging.WARNING, logger="lpl_g1_fetch_assets")
+    assert pins.fetch(tmp_path, opener) == [("g", "a.txt", tmp_path / ".cache/g/a.txt")]
     assert calls == [URL, URL]
     assert sleeps == [float(pins.MAX_RETRY_AFTER_SECONDS)]
     assert pins.MAX_RETRY_AFTER_SECONDS == 120
@@ -212,8 +218,8 @@ def test_fetch_falls_back_when_retry_after_is_unparseable(tmp_path, clock, caplo
             raise _http_error(url, 429, retry_after="soon")
         return _Body(PAYLOAD)
 
-    caplog.set_level(logging.WARNING, logger="lpl_g1.pins")
-    assert pins.fetch(tmp_path, opener) == [tmp_path / ".cache/g/a.txt"]
+    caplog.set_level(logging.WARNING, logger="lpl_g1_fetch_assets")
+    assert pins.fetch(tmp_path, opener) == [("g", "a.txt", tmp_path / ".cache/g/a.txt")]
     assert (tmp_path / ".cache/g/a.txt").read_bytes() == PAYLOAD
     assert calls == [URL, URL]
     assert sleeps == [10.0]
@@ -233,7 +239,7 @@ def test_fetch_raises_after_the_last_transient_failure(tmp_path, clock, caplog):
         calls.append(url)
         raise urllib.error.URLError(ConnectionResetError(104, "Connection reset by peer"))
 
-    caplog.set_level(logging.WARNING, logger="lpl_g1.pins")
+    caplog.set_level(logging.WARNING, logger="lpl_g1_fetch_assets")
     with pytest.raises(pins.DownloadError, match="failed after 5 attempts") as raised:
         pins.fetch(tmp_path, opener)
     message = str(raised.value)
@@ -256,7 +262,7 @@ def test_fetch_does_not_retry_404(tmp_path, clock, caplog):
         calls.append(url)
         raise _http_error(url, 404)
 
-    caplog.set_level(logging.WARNING, logger="lpl_g1.pins")
+    caplog.set_level(logging.WARNING, logger="lpl_g1_fetch_assets")
     with pytest.raises(urllib.error.HTTPError) as raised:
         pins.fetch(tmp_path, opener)
     assert raised.value.code == 404
@@ -284,8 +290,8 @@ def test_fetch_retries_a_truncated_body_then_succeeds(tmp_path, clock, caplog):
         assert not dest.exists()
         return _Response(PAYLOAD, content_length=len(PAYLOAD))
 
-    caplog.set_level(logging.WARNING, logger="lpl_g1.pins")
-    assert pins.fetch(tmp_path, opener) == [dest]
+    caplog.set_level(logging.WARNING, logger="lpl_g1_fetch_assets")
+    assert pins.fetch(tmp_path, opener) == [("g", "a.txt", dest)]
     assert dest.read_bytes() == PAYLOAD
     assert calls == [URL, URL]
     assert sleeps == [10.0]
@@ -339,8 +345,8 @@ def test_fetch_retries_when_the_body_does_not_match_pin_bytes(tmp_path, clock, c
             return _Response(short, content_length=len(short))
         return _Response(PAYLOAD, content_length=len(PAYLOAD))
 
-    caplog.set_level(logging.WARNING, logger="lpl_g1.pins")
-    assert pins.fetch(tmp_path, opener) == [dest]
+    caplog.set_level(logging.WARNING, logger="lpl_g1_fetch_assets")
+    assert pins.fetch(tmp_path, opener) == [("g", "a.txt", dest)]
     assert dest.read_bytes() == PAYLOAD
     assert calls == [URL, URL]
     assert sleeps == [10.0]
@@ -421,6 +427,6 @@ def test_fetch_retries_refused_connections_and_timeouts(tmp_path, clock, failure
             raise failure
         return _Body(PAYLOAD)
 
-    assert pins.fetch(tmp_path, opener) == [tmp_path / ".cache/g/a.txt"]
+    assert pins.fetch(tmp_path, opener) == [("g", "a.txt", tmp_path / ".cache/g/a.txt")]
     assert len(calls) == 2
     assert sleeps == [10.0]

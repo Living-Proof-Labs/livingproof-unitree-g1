@@ -35,6 +35,19 @@ def _wheel_version(source: Path, out: Path) -> str:
     return re.search(r"^Version: (.+)$", meta, re.MULTILINE).group(1)
 
 
+def _seed_pinned_assets(target: Path) -> None:
+    import json
+
+    pins_doc = json.loads((ROOT / "pins.json").read_text(encoding="utf-8"))
+    for group in pins_doc["groups"].values():
+        for rel_path in group["files"]:
+            src = ROOT / group["dest"] / rel_path
+            if src.is_file():
+                dst = target / group["dest"] / rel_path
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, dst)
+
+
 @pytest.fixture
 def tagged(tmp_path):
     if not shutil.which("uv") or not (ROOT / ".git").exists():
@@ -64,6 +77,7 @@ def tagged(tmp_path):
 
 def test_a_tagged_checkout_builds_the_release_version(tagged, tmp_path):
     clone, release = tagged
+    _seed_pinned_assets(clone)
     assert _wheel_version(clone, tmp_path / "checkout") == release
 
 
@@ -75,5 +89,6 @@ def test_the_release_source_archive_builds_the_release_version(tagged, tmp_path)
         ["git", "archive", f"v{release}"], cwd=clone, check=True, capture_output=True
     ).stdout
     subprocess.run(["tar", "-x", "-C", str(archive)], input=tar, check=True)
+    _seed_pinned_assets(archive)
     built = _wheel_version(archive, tmp_path / "archive-wheel")
     assert built == release, f"GitHub's source tarball for v{release} would install as {built}"

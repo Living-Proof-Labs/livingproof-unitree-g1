@@ -47,9 +47,10 @@ fallback_version = "0.0.0"
 local_scheme = "no-local-version"
 
 [tool.hatch.build.targets.sdist]
-# Package source and first-party runtime inputs, never test recordings, meshes or policies.
+# Package source, build-time asset hook, and first-party runtime inputs; never test recordings.
 only-include = [
-    "src/lpl_g1", "pyproject.toml", "README.md", "LICENSE", ".git_archival.txt", ".gitattributes",
+    "src/lpl_g1", "hatch_build.py", "tools/fetch_assets.py",
+    "pyproject.toml", "README.md", "LICENSE", ".git_archival.txt", ".gitattributes",
     "robot.json", "manifest.json", "runner.json", "pins.json", "configurations",
     "verifier/scenarios",
 ]
@@ -64,6 +65,8 @@ packages = ["src/lpl_g1"]
 "pins.json" = "lpl_g1/_runtime_data/pins.json"
 "configurations" = "lpl_g1/_runtime_data/configurations"
 "verifier/scenarios" = "lpl_g1/_scenarios"
+
+[tool.hatch.build.hooks.custom]
 
 [tool.uv]
 # Rebuild the editable install's metadata when the commit or the tags change.

@@ -10,14 +10,38 @@ from lpl_g1 import ROOT, _runtime_root, runtime
 
 @pytest.fixture
 def installed_data(tmp_path, monkeypatch):
+    import hashlib
+    import json
+
+    payload = b"asset-bytes"
+    digest = hashlib.sha256(payload).hexdigest()
+    pins_doc = {
+        "groups": {
+            "g": {
+                "repository": "o/r",
+                "commit": "c",
+                "dest": ".cache/g",
+                "files": {"a.bin": {"sha256": digest, "bytes": len(payload)}},
+            }
+        }
+    }
     root = tmp_path / "installed" / "_runtime_data"
+    assets = tmp_path / "installed" / "_assets"
     (root / "configurations").mkdir(parents=True)
     (root / "robot.json").write_text('{"id":"unitree-g1"}\n', encoding="utf-8")
+    (root / "pins.json").write_text(json.dumps(pins_doc), encoding="utf-8")
     (root / "configurations" / "stock.json").write_text('{"name":"stock"}\n', encoding="utf-8")
+    (assets / "g").mkdir(parents=True)
+    (assets / "g" / "a.bin").write_bytes(payload)
     (root / "configurations").chmod(0o555)
     root.chmod(0o555)
+    (assets / "g").chmod(0o555)
+    assets.chmod(0o555)
     monkeypatch.setattr(runtime, "_BUNDLED_ROOT", root)
+    monkeypatch.setattr(runtime, "BUNDLED_ASSETS", assets)
     yield root
+    assets.chmod(0o755)
+    (assets / "g").chmod(0o755)
     root.chmod(0o755)
     (root / "configurations").chmod(0o755)
 
@@ -34,6 +58,8 @@ def test_prepare_copies_exact_first_party_data_to_a_writable_runtime(installed_d
     assert _runtime_root(installed_data, ROOT, str(destination)) == destination
     for path in installed_data.rglob("*.json"):
         assert (destination / path.relative_to(installed_data)).read_bytes() == path.read_bytes()
+    assert (destination / ".cache" / "g" / "a.bin").read_bytes() == b"asset-bytes"
+    assert (destination / ".cache" / "g" / "a.bin").stat().st_mode & 0o644 == 0o644
     assert destination.stat().st_mode & 0o200
     assert (destination / "configurations").stat().st_mode & 0o200
     assert not (installed_data / ".cache").exists()
@@ -48,14 +74,11 @@ def test_relocated_runtime_refuses_mismatched_release_data(installed_data, tmp_p
         _runtime_root(installed_data, ROOT, str(root))
 
 
-def test_prepare_only_requests_pins_when_explicitly_enabled(installed_data, monkeypatch, tmp_path):
-    from lpl_g1 import pins
-
-    fetched: list[Path] = []
-    monkeypatch.setattr(pins, "fetch", fetched.append)
-    runtime.prepare(tmp_path / "without-fetch")
-    destination = runtime.prepare(tmp_path / "with-fetch", fetch=True)
-    assert fetched == [destination]
+def test_prepare_materializes_assets_offline_with_or_without_fetch_flag(installed_data, tmp_path):
+    without_flag = runtime.prepare(tmp_path / "without-fetch")
+    with_flag = runtime.prepare(tmp_path / "with-fetch", fetch=True)
+    for destination in (without_flag, with_flag):
+        assert (destination / ".cache" / "g" / "a.bin").read_bytes() == b"asset-bytes"
 
 
 @pytest.mark.parametrize("location", ["package", "bundle", "site", "user-site"])

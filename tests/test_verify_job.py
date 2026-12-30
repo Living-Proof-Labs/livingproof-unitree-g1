@@ -98,7 +98,7 @@ def test_the_job_refreshes_the_prepared_runtime_from_the_installed_wheel():
     """The base image's prepared runtime is the previous release.
 
     After the wheel install, the post-install step copies that wheel's bundled
-    ``_runtime_data`` over ``/opt/livingproof-g1`` and leaves fetched assets in place.
+    ``_runtime_data`` and materializes ``_assets`` offline over ``/opt/livingproof-g1``.
     Importing ``lpl_g1`` fails while ``LIVINGPROOF_UNITREE_G1_ROOT`` still names the
     stale tree, so the copy unsets it.
     """
@@ -112,6 +112,9 @@ def test_the_job_refreshes_the_prepared_runtime_from_the_installed_wheel():
     assert dest == env_entries["LIVINGPROOF_UNITREE_G1_ROOT"] == "/opt/livingproof-g1"
     ast.parse(script)
     assert "_runtime_data" in script
+    assert "BUNDLED_ASSETS" in script
+    assert "pins.validate_bundled_assets" in script
+    assert "pins.materialize" in script
     assert "shutil.copyfile" in script
     assert "rm " not in post_install
 

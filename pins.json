@@ -1,5 +1,5 @@
 {
-  "note": "Every download is fetched by commit and verified by sha256 into .cache/<group>/<path>. Nothing is vendored.",
+  "note": "Every upstream file is pinned by commit, bytes, and sha256. tools/fetch_assets.py fetches and verifies them at build/test time into .cache/<group>/<path>; hatch_build.py bundles them into the sdist and wheel so lpl_g1.runtime works offline. Nothing is vendored in Git.",
   "groups": {
     "playground": {
       "repository": "google-deepmind/mujoco_playground",

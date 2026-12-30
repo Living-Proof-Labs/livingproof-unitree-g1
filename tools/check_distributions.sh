@@ -40,9 +40,49 @@ unset LIVINGPROOF_UNITREE_G1_ROOT PYTHONPATH
   sha256sum -- "${wheels[0]##*/}" "${sdists[0]##*/}"
 ) > "$tmp/original-checksums"
 
-# The first install checks a copied CI pin cache (when available), otherwise fetches
-# the approved bytes. The second independently installs and rechecks that cache.
-seed="$repo"
+# Directly verify both archives carry every exact pinned asset before installing, so an
+# sdist install cannot silently fall back to fetching from GitHub.
+python3 - "$repo" "${wheels[0]}" "${sdists[0]}" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import sys
+import tarfile
+import zipfile
+
+repo, wheel, sdist = map(Path, sys.argv[1:4])
+pins_doc = json.loads((repo / "pins.json").read_text(encoding="utf-8"))
+expected = {
+    f"{group_name}/{rel_path}": (entry["bytes"], entry["sha256"])
+    for group_name, group in pins_doc["groups"].items()
+    for rel_path, entry in group["files"].items()
+}
+
+with zipfile.ZipFile(wheel) as zf:
+    names = set(zf.namelist())
+    for key, (size, digest) in expected.items():
+        member = f"lpl_g1/_assets/{key}"
+        assert member in names, f"wheel missing bundled asset {member}"
+        payload = zf.read(member)
+        assert len(payload) == size, f"wheel {member}: expected {size} bytes, got {len(payload)}"
+        assert hashlib.sha256(payload).hexdigest() == digest, f"wheel {member}: sha256 mismatch"
+
+with tarfile.open(sdist, "r:gz") as tf:
+    members = {m.name: m for m in tf.getmembers()}
+    prefix = sdist.name.removesuffix(".tar.gz")
+    for key, (size, digest) in expected.items():
+        member_name = f"{prefix}/src/lpl_g1/_assets/{key}"
+        member = members.get(member_name)
+        assert member is not None and member.isfile(), f"sdist missing bundled asset {member_name}"
+        extracted = tf.extractfile(member)
+        assert extracted is not None
+        payload = extracted.read()
+        assert len(payload) == size, f"sdist {member_name}: expected {size} bytes, got {len(payload)}"
+        assert hashlib.sha256(payload).hexdigest() == digest, f"sdist {member_name}: sha256 mismatch"
+print(f"Verified all {len(expected)} pinned assets inside wheel and sdist archives.")
+PY
+
+# Prove each archive carries and materializes its pinned assets offline from an empty runtime.
 for archive in "${wheels[0]}" "${sdists[0]}"; do
   check=$(mktemp -d "$tmp/installed.XXXXXXXX")
   envdir="$check/env"
@@ -51,28 +91,64 @@ for archive in "${wheels[0]}" "${sdists[0]}"; do
   uv --no-config venv --python python3 "$envdir"
   UV_PROJECT_ENVIRONMENT="$envdir" uv --no-config sync --project "$repo" \
     --locked --no-dev --no-install-project
-  uv --no-config pip install --no-deps --python "$envdir/bin/python" "$archive"
+  env -u LPL_G1_ASSET_CACHE uv --no-config pip install --no-deps --python "$envdir/bin/python" "$archive"
   uv --no-config pip check --python "$envdir/bin/python"
   (
     cd "$check"
-    "$envdir/bin/python" -I -m lpl_g1.runtime "$runtime"
+    "$envdir/bin/python" -I - "$runtime" <<'PY'
+import socket
+import subprocess
+import sys
+
+
+def _block_network(*args, **kwargs):
+    raise RuntimeError(f"Unexpected network or subprocess call attempted: {args!r}")
+
+
+socket.create_connection = _block_network
+socket.getaddrinfo = _block_network
+socket.socket.connect = _block_network
+socket.socket.connect_ex = _block_network
+socket.socket.sendto = _block_network
+socket.socket.sendmsg = _block_network
+subprocess.Popen = _block_network
+
+from lpl_g1.runtime import main as runtime_main
+
+assert runtime_main([sys.argv[1]]) == 0
+PY
     LIVINGPROOF_UNITREE_G1_ROOT="$runtime" "$envdir/bin/python" -I - \
-      "$repo" "$seed" "$runtime" "$version" "$mode" <<'PY'
+      "$repo" "$runtime" "$version" "$mode" <<'PY'
 import importlib.metadata as metadata
 import json
 import math
 from pathlib import Path
-from shutil import copytree
+import socket
+import subprocess
 import sys
 
-import lpl_g1
-from lpl_g1 import pins
 
-repo, seed, runtime = map(Path, sys.argv[1:4])
-version, mode = sys.argv[4:]
+def _block_network(*args, **kwargs):
+    raise RuntimeError(f"Unexpected network or subprocess call attempted: {args!r}")
+
+
+socket.create_connection = _block_network
+socket.getaddrinfo = _block_network
+socket.socket.connect = _block_network
+socket.socket.connect_ex = _block_network
+socket.socket.sendto = _block_network
+socket.socket.sendmsg = _block_network
+subprocess.Popen = _block_network
+
+import lpl_g1
+from lpl_g1 import BUNDLED_ASSETS, pins
+
+repo, runtime = map(Path, sys.argv[1:3])
+version, mode = sys.argv[3:]
 assert metadata.version("livingproof-unitree-g1") == version
 assert not Path(lpl_g1.__file__).resolve().is_relative_to(repo)
 assert lpl_g1.ROOT == runtime
+assert BUNDLED_ASSETS.is_dir(), BUNDLED_ASSETS
 for name in ("livingproof-sim-mujoco", "mujoco", "torch", "imageio"):
     try:
         metadata.distribution(name)
@@ -84,10 +160,7 @@ assert all(
     for r in ("robot.json", "manifest.json", "runner.json", "pins.json")
 )
 groups = json.loads((runtime / "pins.json").read_text(encoding="utf-8"))["groups"].values()
-for rel in {Path(*Path(group["dest"]).parts[:2]) for group in groups}:
-    if (seed / rel).is_dir():
-        copytree(seed / rel, runtime / rel, dirs_exist_ok=True)
-verified = pins.fetch(runtime)
+verified = pins.verify(runtime)
 assert len(verified) == sum(len(group["files"]) for group in groups)
 import livingproof_robot
 from livingproof_robot import ControllableRobot, Robot, available_robots, load_robot
@@ -110,7 +183,7 @@ targets = g1.control(sensors, {"velocity_command": [0.2, 0.0, 0.0]})
 assert list(targets) == list(g1_model.actuators)
 assert len(targets) == 29
 assert all(type(value) is float and math.isfinite(value) for value in targets.values())
-print("Installed G1 resolved as load_robot('g1') and returned 29 finite actuator targets.")
+print("Installed G1 resolved as load_robot('g1') and returned 29 finite actuator targets offline.")
 expected_scenarios = {
     path.stem: json.loads(path.read_text(encoding="utf-8"))
     for path in sorted((repo / "verifier" / "scenarios").glob("*.json"))
@@ -134,9 +207,7 @@ for entry in configurations:
     assert (runtime / rel).read_bytes() == (repo / rel).read_bytes()
 PY
   )
-  # Only the pinned runtime bytes are reused; each archive gets its own fresh environment.
   rm -rf -- "$envdir"
-  seed="$runtime"
 done
 (
   cd "$dist"

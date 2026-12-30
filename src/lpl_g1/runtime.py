@@ -11,7 +11,8 @@ import site
 import stat
 import sysconfig
 
-from lpl_g1 import ROOT, RUNTIME_ROOT_ENV, _BUNDLED_ROOT, _PACKAGE, _runtime_root
+from lpl_g1 import BUNDLED_ASSETS, ROOT, RUNTIME_ROOT_ENV, _BUNDLED_ROOT, _PACKAGE, _runtime_root
+from lpl_g1.pins import materialize, validate_bundled_assets
 
 
 def _writable_destination(destination: Path, *, file: bool = False) -> Path:
@@ -24,6 +25,7 @@ def _writable_destination(destination: Path, *, file: bool = False) -> Path:
     installed = {
         _PACKAGE.resolve(),
         _BUNDLED_ROOT.resolve(),
+        BUNDLED_ASSETS.resolve(),
         Path(sysconfig.get_path("purelib")).resolve(),
         Path(sysconfig.get_path("platlib")).resolve(),
         Path(site.getusersitepackages()).resolve(),
@@ -47,6 +49,23 @@ def _writable_destination(destination: Path, *, file: bool = False) -> Path:
                 f"Unsafe runtime destination component {part}: expected a real directory"
             )
     return root
+
+
+def _share_runtime(root: Path) -> None:
+    """Let users other than the one who prepared ``root`` traverse and read its files."""
+    if not root.is_dir():
+        return
+    for directory, _dirnames, filenames in os.walk(root, followlinks=False):
+        current = Path(directory)
+        mode = current.lstat().st_mode
+        if stat.S_ISLNK(mode):
+            continue
+        current.chmod(stat.S_IMODE(mode) | 0o755)
+        for name in filenames:
+            path = current / name
+            file_mode = path.lstat().st_mode
+            if stat.S_ISREG(file_mode):
+                path.chmod(stat.S_IMODE(file_mode) | 0o644)
 
 
 def require_writable_runtime() -> Path:
@@ -77,20 +96,31 @@ def writable_output(destination: Path) -> Path:
 
 
 def prepare(destination: Path, *, fetch: bool = False) -> Path:
-    """Copy first-party inputs; network access is explicit and verifies the pinned bytes."""
+    """Copy first-party inputs and materialize checksum-verified assets strictly offline.
+
+    The ``fetch`` parameter is retained solely for backward compatibility with existing
+    callers; no network calls are made.
+    """
+    del fetch
     if not _BUNDLED_ROOT.is_dir():
         raise RuntimeError("This command requires a G1 wheel or source-archive installation")
     root = _writable_destination(destination)
+    manifest_path = _BUNDLED_ROOT / "pins.json"
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise FileNotFoundError(f"Bundled G1 pins manifest is missing: {manifest_path}")
+    validate_bundled_assets(BUNDLED_ASSETS, manifest_path)
     root.mkdir(parents=True, exist_ok=False)
-    for asset in _BUNDLED_ROOT.rglob("*"):
-        if asset.is_file():
-            path = root / asset.relative_to(_BUNDLED_ROOT)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(asset, path)
-    if fetch:
-        from lpl_g1.pins import fetch as fetch_pins
-
-        fetch_pins(root)
+    try:
+        for asset in _BUNDLED_ROOT.rglob("*"):
+            if asset.is_file():
+                path = root / asset.relative_to(_BUNDLED_ROOT)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(asset, path)
+        materialize(root, BUNDLED_ASSETS, manifest_path=manifest_path)
+        _share_runtime(root)
+    except BaseException:
+        shutil.rmtree(root, ignore_errors=True)
+        raise
     return root
 
 
@@ -100,7 +130,9 @@ def main(argv: list[str] | None = None) -> int:
         "destination", type=Path, help="New directory; existing files aren't overwritten"
     )
     parser.add_argument(
-        "--fetch", action="store_true", help="Download and verify pinned model and policy files"
+        "--fetch",
+        action="store_true",
+        help="Deprecated compatibility flag; pinned assets are bundled and materialized offline",
     )
     args = parser.parse_args(argv)
     try:
