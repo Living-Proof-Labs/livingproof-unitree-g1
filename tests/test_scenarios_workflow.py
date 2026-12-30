@@ -420,7 +420,13 @@ def test_scenarios_workflow_runs_containers_offline(tmp_path: Path):
         if step.get("name") == "Run verify-action with the g1 robot"
     )
     assert shim_idx < offline_idx < export_idx < verify_idx
-    assert "docker run --rm --network none --entrypoint python" in verify_steps[export_idx]["run"]
+    export_run = verify_steps[export_idx]["run"]
+    assert export_run.count("docker run") == 1
+    assert "docker run --rm --network none --entrypoint python" in export_run
+    verify_with = verify_steps[verify_idx].get("with", {})
+    assert not (
+        {"image", "verifier-version", "packages", "artifacts", "checksums"} & set(verify_with)
+    )
 
     script = verify_steps[offline_idx]["run"]
     env = {**os.environ, "RUNNER_TEMP": str(tmp_path)}
@@ -435,39 +441,83 @@ def test_scenarios_workflow_runs_containers_offline(tmp_path: Path):
         '  "$IMAGE" "$@"\n'
     )
 
+    def run_patcher():
+        return subprocess.run(
+            ["bash", "-c", script],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    # Missing shim fails closed.
+    proc_missing = run_patcher()
+    assert proc_missing.returncode != 0
+    assert "regular non-symlink file" in proc_missing.stderr
+
+    # Symlinked shim fails closed without touching its target.
+    target = tmp_path / "target"
+    target.write_text(upstream_shim, encoding="utf-8")
+    target.chmod(0o644)
+    shim.symlink_to(target)
+    proc_symlink = run_patcher()
+    assert proc_symlink.returncode != 0
+    assert "regular non-symlink file" in proc_symlink.stderr
+    assert target.read_text(encoding="utf-8") == upstream_shim
+    assert stat.S_IMODE(target.stat().st_mode) == 0o644
+    shim.unlink()
+
     # Matching shim gets --network none injected once and stays executable.
     shim.write_text(upstream_shim, encoding="utf-8")
     shim.chmod(0o755)
-    proc = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    proc = run_patcher()
     assert proc.returncode == 0, proc.stderr
     patched = shim.read_text(encoding="utf-8")
     assert patched.count("  --network none \\\n") == 1
     assert stat.S_IMODE(shim.stat().st_mode) == 0o755
 
     # Already-patched shim passes idempotently without duplicating the flag.
-    proc_repeat = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    proc_repeat = run_patcher()
     assert proc_repeat.returncode == 0, proc_repeat.stderr
     assert shim.read_text(encoding="utf-8") == patched
 
+    # Comments mentioning --network do not block patching.
+    shim.write_text(
+        upstream_shim.replace("set -euo pipefail\n", "set -euo pipefail\n# note: --network none\n"),
+        encoding="utf-8",
+    )
+    proc_comment = run_patcher()
+    assert proc_comment.returncode == 0, proc_comment.stderr
+    assert shim.read_text(encoding="utf-8").count("  --network none \\\n") == 1
+
     # Drifted shim without the expected docker run marker fails closed.
     shim.write_text('#!/usr/bin/env bash\nexec docker run --rm "$IMAGE" "$@"\n', encoding="utf-8")
-    proc_drift = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    proc_drift = run_patcher()
     assert proc_drift.returncode != 0
+    assert "Expected exactly 1 'exec docker run --rm -i" in proc_drift.stderr
 
-    # Shim configuring a network other than none (or conflicting flags) fails closed.
-    shim.write_text(
+    # Second docker run call (or duplicate marker) fails closed.
+    shim.write_text(upstream_shim + 'docker run --rm "$IMAGE" extra\n', encoding="utf-8")
+    proc_second = run_patcher()
+    assert proc_second.returncode != 0
+    assert "Expected exactly 1 'docker run' line" in proc_second.stderr
+
+    shim.write_text(upstream_shim + upstream_shim.split("\n", 2)[2], encoding="utf-8")
+    proc_dup = run_patcher()
+    assert proc_dup.returncode != 0
+    assert "Expected exactly 1 'docker run' line" in proc_dup.stderr
+
+    # Conflicting, aliased, or misplaced network flags fail closed.
+    for bad_shim in (
         upstream_shim.replace("  --user", "  --network bridge \\\n  --user"),
-        encoding="utf-8",
-    )
-    proc_net = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
-    assert proc_net.returncode != 0
-
-    shim.write_text(
+        upstream_shim.replace("  --user", "  --net=host \\\n  --user"),
         upstream_shim.replace("  --user", "  --network none \\\n  --network host \\\n  --user"),
-        encoding="utf-8",
-    )
-    proc_conflict = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
-    assert proc_conflict.returncode != 0
+        upstream_shim + "  --network none \\\n",
+    ):
+        shim.write_text(bad_shim, encoding="utf-8")
+        proc_bad = run_patcher()
+        assert proc_bad.returncode != 0
+        assert "immediately after docker run" in proc_bad.stderr
 
 
 def test_scenario_preview_edge_cases(tmp_path: Path):

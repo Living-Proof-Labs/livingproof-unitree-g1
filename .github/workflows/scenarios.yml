@@ -125,10 +125,23 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import os
+          import re
           from pathlib import Path
 
           shim = Path(os.environ["RUNNER_TEMP"]) / "image-bin" / "livingproof"
+          if shim.is_symlink() or not shim.is_file():
+              raise SystemExit(
+                  f"Expected regular non-symlink file at {shim}; "
+                  "refusing to run scenarios.yml without --network none."
+              )
           text = shim.read_text(encoding="utf-8")
+          code_lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+          docker_runs = [line for line in code_lines if re.search(r"\bdocker\s+run\b", line)]
+          if len(docker_runs) != 1:
+              raise SystemExit(
+                  f"Expected exactly 1 'docker run' line in {shim}, found {len(docker_runs)}; "
+                  "refusing to run scenarios.yml without --network none."
+              )
           marker = "exec docker run --rm -i \\\n"
           count = text.count(marker)
           if count != 1:
@@ -136,15 +149,16 @@ jobs:
                   f"Expected exactly 1 {marker!r} line in {shim}, found {count}; "
                   "refusing to run scenarios.yml without --network none."
               )
-          if "--network" in text:
-              flags = [
-                  line.strip()
-                  for line in text.splitlines()
-                  if not line.lstrip().startswith("#") and "--network" in line
-              ]
-              if flags != ["--network none \\"]:
+          net_flags = [
+              line.strip()
+              for line in code_lines
+              if re.search(r"(?:^|\s)--net(?:work)?(?:\s|=|$)", line)
+          ]
+          if net_flags:
+              if net_flags != ["--network none \\"] or f"{marker}  --network none \\\n" not in text:
                   raise SystemExit(
-                      f"Expected only '--network none \\' in {shim}, found {flags!r}."
+                      f"Expected only '--network none \\' immediately after docker run "
+                      f"in {shim}, found {net_flags!r}."
                   )
           else:
               text = text.replace(marker, f"{marker}  --network none \\\n", 1)
