@@ -392,6 +392,84 @@ def test_scenarios_workflow_assembles_report_with_report_action():
         assert "report assemble" not in run_script
 
 
+def test_scenarios_workflow_runs_containers_offline(tmp_path: Path):
+    import os
+    import stat
+    import subprocess
+
+    doc = yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    verify_steps = doc["jobs"]["verify"]["steps"]
+    shim_idx = next(
+        i
+        for i, step in enumerate(verify_steps)
+        if step.get("name") == "Put the overlaid image command first on PATH"
+    )
+    offline_idx = next(
+        i
+        for i, step in enumerate(verify_steps)
+        if step.get("name") == "Disable network in the overlaid image command shim"
+    )
+    export_idx = next(
+        i
+        for i, step in enumerate(verify_steps)
+        if step.get("name") == "Export packaged scenario config from the overlaid image"
+    )
+    verify_idx = next(
+        i
+        for i, step in enumerate(verify_steps)
+        if step.get("name") == "Run verify-action with the g1 robot"
+    )
+    assert shim_idx < offline_idx < export_idx < verify_idx
+    assert "docker run --rm --network none --entrypoint python" in verify_steps[export_idx]["run"]
+
+    script = verify_steps[offline_idx]["run"]
+    env = {**os.environ, "RUNNER_TEMP": str(tmp_path)}
+    bin_dir = tmp_path / "image-bin"
+    bin_dir.mkdir()
+    shim = bin_dir / "livingproof"
+    upstream_shim = (
+        "#!/usr/bin/env bash\n"
+        "set -euo pipefail\n"
+        "exec docker run --rm -i \\\n"
+        '  --user "$(id -u):$(id -g)" \\\n'
+        '  "$IMAGE" "$@"\n'
+    )
+
+    # Matching shim gets --network none injected once and stays executable.
+    shim.write_text(upstream_shim, encoding="utf-8")
+    shim.chmod(0o755)
+    proc = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    patched = shim.read_text(encoding="utf-8")
+    assert patched.count("  --network none \\\n") == 1
+    assert stat.S_IMODE(shim.stat().st_mode) == 0o755
+
+    # Already-patched shim passes idempotently without duplicating the flag.
+    proc_repeat = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    assert proc_repeat.returncode == 0, proc_repeat.stderr
+    assert shim.read_text(encoding="utf-8") == patched
+
+    # Drifted shim without the expected docker run marker fails closed.
+    shim.write_text('#!/usr/bin/env bash\nexec docker run --rm "$IMAGE" "$@"\n', encoding="utf-8")
+    proc_drift = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    assert proc_drift.returncode != 0
+
+    # Shim configuring a network other than none (or conflicting flags) fails closed.
+    shim.write_text(
+        upstream_shim.replace("  --user", "  --network bridge \\\n  --user"),
+        encoding="utf-8",
+    )
+    proc_net = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    assert proc_net.returncode != 0
+
+    shim.write_text(
+        upstream_shim.replace("  --user", "  --network none \\\n  --network host \\\n  --user"),
+        encoding="utf-8",
+    )
+    proc_conflict = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    assert proc_conflict.returncode != 0
+
+
 def test_scenario_preview_edge_cases(tmp_path: Path):
     # validate_envelope rejects non-finite numbers, non-string keys, and mismatched scenarios.
     with pytest.raises(scenario_preview.ScenarioPreviewError, match="Non-finite"):
