@@ -9,6 +9,7 @@ it contains those ids.
 
 import json
 from importlib.resources import files
+from urllib.parse import urlparse
 
 import pytest
 from jsonschema import Draft202012Validator
@@ -18,6 +19,15 @@ from lpl_g1.pins import sha256
 from lpl_g1 import ROOT
 
 ROBOT_MANIFEST_SCHEMA = "robot-manifest.schema.json"
+
+
+def _references_specs_repo(value: object) -> bool:
+    parts = [part for part in urlparse(str(value).strip().lower()).path.split("/") if part]
+    return (
+        len(parts) >= 2
+        and parts[0] == "living-proof-labs"
+        and parts[1].removesuffix(".git") == "robot-capability-specs"
+    )
 
 
 def _load_schema() -> dict:
@@ -61,13 +71,12 @@ def test_robot_manifest_declares_walk_hallway_and_walk_corner():
         "walk-floor-uneven",
     ]
 
-    groups = json.loads((ROOT / "pins.json").read_text())["groups"]
+    groups = json.loads((ROOT / "pins.json").read_text(encoding="utf-8"))["groups"]
     assert "specs" not in groups
-    assert not any(
-        "living-proof-labs/robot-capability-specs"
-        in str(group.get("repository", "")).strip().lower().removesuffix("/").removesuffix(".git")
-        for group in groups.values()
-    )
+    for group in groups.values():
+        assert not _references_specs_repo(group.get("repository", ""))
+        for entry in group.get("files", {}).values():
+            assert not _references_specs_repo(entry.get("url", ""))
     schema = _load_schema()
     assert schema.get("title") == "livingproof-robot-manifest/0.1"
     assert "scenarios" in schema.get("properties", {})
