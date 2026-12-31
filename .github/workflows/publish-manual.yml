@@ -22,6 +22,8 @@ jobs:
     outputs:
       tag: ${{ steps.select.outputs.tag }}
       version: ${{ steps.select.outputs.version }}
+      test_run_id: ${{ steps.select.outputs.test_run_id }}
+      test_run_attempt: ${{ steps.select.outputs.test_run_attempt }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -42,5 +44,7 @@ jobs:
     with:
       release_tag: ${{ needs.select.outputs.tag }}
       release_version: ${{ needs.select.outputs.version }}
+      test_run_id: ${{ needs.select.outputs.test_run_id }}
+      test_run_attempt: ${{ needs.select.outputs.test_run_attempt }}
     needs: select
     if: needs.select.outputs.tag != ''

@@ -44,3 +44,14 @@ This manual does not claim a passing robot grade or measured coverage, and does 
 stale results. The source owns the robot and configuration contracts; the specs repository
 owns the schemas. Independent review and live browser/deployment verification remain release
 checks.
+
+## Versioned reports
+
+Each release publishes the tested G1 verification run at
+[Reports by version](https://docs.livingprooflabs.com/livingproof-unitree-g1/reports/),
+with immutable per-version links at `/reports/<version>/index.html#run=<uuid>`
+alongside the rolling scenario overlay at `/scenarios/`. Earlier versions are
+carried forward from the live site using the default retention limit of 10
+versions and the 950 MB site size guard. Pull request preview deployments
+preserve the published versioned reports directory and do not alter release
+report links.

@@ -9,7 +9,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/docs"))
-from select_publication import select  # noqa: E402
+from select_publication import select, select_test_run  # noqa: E402
 
 
 def workflow(name):
@@ -52,6 +52,8 @@ def assert_delivery(doc):
         "with": {
             "release_tag": "${{ needs.select.outputs.tag }}",
             "release_version": "${{ needs.select.outputs.version }}",
+            "test_run_id": "${{ needs.select.outputs.test_run_id }}",
+            "test_run_attempt": "${{ needs.select.outputs.test_run_attempt }}",
         },
     }
 
@@ -124,3 +126,66 @@ def test_unpublished_timestamp_or_wrong_commit_waits():
     assert select(wrong, REPO, SHA) is None
     with pytest.raises(ValueError):
         select(real, REPO, "main")
+
+
+def test_select_test_run_picks_matching_non_expired_artifact():
+    def api(path):
+        if "workflows/test.yml/runs" in path:
+            return {
+                "workflow_runs": [
+                    {
+                        "id": 100,
+                        "run_attempt": 1,
+                        "event": "push",
+                        "head_branch": "main",
+                        "head_sha": SHA,
+                        "status": "completed",
+                        "conclusion": "failure",
+                    },
+                    {
+                        "id": 200,
+                        "run_attempt": 2,
+                        "event": "push",
+                        "head_branch": "main",
+                        "head_sha": SHA,
+                        "status": "completed",
+                        "conclusion": "success",
+                    },
+                ]
+            }
+        if "actions/runs/200/artifacts" in path:
+            return {
+                "artifacts": [
+                    {"name": "g1-verify-results-200-1", "expired": False},
+                    {"name": "g1-verify-results-200-2", "expired": True},
+                    {"name": "g1-verify-results-200-3", "expired": False},
+                ]
+            }
+        raise AssertionError(path)
+
+    assert select_test_run(api, REPO, SHA) == ("200", "1")
+    with pytest.raises(ValueError):
+        select_test_run(api, REPO, "main")
+
+
+def test_select_test_run_returns_none_when_no_artifact_remains():
+    def api(path):
+        if "workflows/test.yml/runs" in path:
+            return {
+                "workflow_runs": [
+                    {
+                        "id": 200,
+                        "run_attempt": 1,
+                        "event": "push",
+                        "head_branch": "main",
+                        "head_sha": SHA,
+                        "status": "completed",
+                        "conclusion": "success",
+                    }
+                ]
+            }
+        if "actions/runs/200/artifacts" in path:
+            return {"artifacts": [{"name": "g1-verify-results-200-1", "expired": True}]}
+        raise AssertionError(path)
+
+    assert select_test_run(api, REPO, SHA) is None
