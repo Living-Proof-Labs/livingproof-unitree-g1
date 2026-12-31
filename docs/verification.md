@@ -47,11 +47,20 @@ checks.
 
 ## Versioned reports
 
-Each release publishes the tested G1 verification run at
+Each release with an available `g1-verify-results` artifact publishes the
+tested G1 verification run at
 [Reports by version](https://docs.livingprooflabs.com/livingproof-unitree-g1/reports/),
-with immutable per-version links at `/reports/<version>/index.html#run=<uuid>`
-alongside the rolling scenario overlay at `/scenarios/`. Earlier versions are
-carried forward from the live site using the default retention limit of 10
-versions and the 950 MB site size guard. Pull request preview deployments
-preserve the published versioned reports directory and do not alter release
-report links.
+with stable per-version links (while retained) at
+`/livingproof-unitree-g1/reports/<version>/index.html#run=<uuid>` alongside the
+rolling scenario overlay at `/livingproof-unitree-g1/scenarios/`. Earlier
+versions are carried forward from the live site using the default retention
+limit of 10 unprotected versions and the 950 MB site size guard. Pull request
+preview deployments, default-branch scenario overlay refreshes, and manual
+replays without a `Test` run ID/attempt preserve the published versioned
+reports directory without altering release report links.
+
+First versioned release report:
+[v5.7.0](https://docs.livingprooflabs.com/livingproof-unitree-g1/reports/5.7.0/index.html)
+(published by [Publish released manual run 52977585411](https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/52977585411)
+from [Release run 52977281922](https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/52977281922)
+and [Test run 52976885101](https://github.com/Living-Proof-Labs/livingproof-unitree-g1/actions/runs/52976885101)).
