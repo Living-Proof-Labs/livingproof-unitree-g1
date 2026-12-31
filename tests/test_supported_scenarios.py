@@ -1,27 +1,41 @@
 # SPDX-License-Identifier: Apache-2.0
 """The robot manifest declares the scenarios this package records support for.
 
-robot-capability-specs v2.3.0: ``scenarios`` on livingproof-robot-manifest/0.1
-names those ids. The provider does not drive them. This file is excluded from
-the scenario-name search because it contains those ids.
+``scenarios`` on ``livingproof-robot-manifest/0.1`` names those ids, validated
+against the packaged schema in ``livingproof-scenario-parameters``. The provider
+does not drive them. This file is excluded from the scenario-name search because
+it contains those ids.
 """
 
 import json
+from importlib.resources import files
+from urllib.parse import urlparse
 
 import pytest
 from jsonschema import Draft202012Validator
 
-from lpl_g1.pins import local, sha256
+from lpl_g1.pins import sha256
 
 from lpl_g1 import ROOT
 
-SPEC_TAG = "v2.3.0"
-SPEC_COMMIT = "57317e617014a6df97bb7fba9d92a890af8d42e5"
-ROBOT_MANIFEST_SCHEMA = "specs/robots/robot-manifest.schema.json"
+ROBOT_MANIFEST_SCHEMA = "robot-manifest.schema.json"
 
 
-def _validate(document: dict) -> None:
-    schema = json.loads(local("specs", ROBOT_MANIFEST_SCHEMA, ROOT).read_text())
+def _references_specs_repo(value: object) -> bool:
+    parts = [part for part in urlparse(str(value).strip().lower()).path.split("/") if part]
+    return (
+        len(parts) >= 2
+        and parts[0] == "living-proof-labs"
+        and parts[1].removesuffix(".git") == "robot-capability-specs"
+    )
+
+
+def _load_schema() -> dict:
+    schema_path = files("livingproof_scenario_parameters").joinpath("robots", ROBOT_MANIFEST_SCHEMA)
+    return json.loads(schema_path.read_text(encoding="utf-8"))
+
+
+def _validate(document: dict, schema: dict) -> None:
     validator = Draft202012Validator(schema)
     errors = sorted(validator.iter_errors(document), key=str)
     if errors:
@@ -34,7 +48,7 @@ def _validate(document: dict) -> None:
 
 
 def test_robot_manifest_declares_walk_hallway_and_walk_corner():
-    """walk-hallway and walk-corner, valid against the v2.3.0 manifest schema."""
+    """walk-hallway and walk-corner, valid against the packaged manifest schema."""
     path = ROOT / "manifest.json"
     manifest = json.loads(path.read_text()) if path.is_file() else {}
     assert manifest.get("scenarios") == [
@@ -57,17 +71,19 @@ def test_robot_manifest_declares_walk_hallway_and_walk_corner():
         "walk-floor-uneven",
     ]
 
-    specs = json.loads((ROOT / "pins.json").read_text())["groups"]["specs"]
-    assert specs["tag"] == SPEC_TAG
-    assert specs["commit"] == SPEC_COMMIT
-    schema_pin = specs["files"][ROBOT_MANIFEST_SCHEMA]
-    schema = local("specs", ROBOT_MANIFEST_SCHEMA, ROOT)
-    assert schema_pin["bytes"] == schema.stat().st_size
-    assert schema_pin["sha256"] == sha256(schema)
-    _validate(manifest)
+    groups = json.loads((ROOT / "pins.json").read_text(encoding="utf-8"))["groups"]
+    assert "specs" not in groups
+    for group in groups.values():
+        assert not _references_specs_repo(group.get("repository", ""))
+        for entry in group.get("files", {}).values():
+            assert not _references_specs_repo(entry.get("url", ""))
+    schema = _load_schema()
+    assert schema.get("title") == "livingproof-robot-manifest/0.1"
+    assert "scenarios" in schema.get("properties", {})
+    _validate(manifest, schema)
     illegal = {**manifest, "scenarios": ["Walk-Hallway"]}
     with pytest.raises(ValueError, match="robot_manifest"):
-        _validate(illegal)
+        _validate(illegal, schema)
 
     assert manifest["format"] == "livingproof-robot-manifest/0.1"
     assert manifest["robot"] == "unitree-g1"

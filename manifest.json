@@ -1,5 +1,5 @@
 {
-  "$comment": "Robot manifest (livingproof-robot-manifest/0.1, robot-capability-specs v2.3.0). scenarios lists the scenario ids this package declares support for. source.commit is main 07ab4f6a9f880f1f61f1abf4104d64bc6f933263, the revision this declaration was written from. The cited profile, configuration and asset digests describe this committing tree, not the bytes at source.commit. A committed manifest cannot name its own commit. This file does not select a world or a scenario for a run. adapter.entry_point names lpl_g1.robot:make_robot.",
+  "$comment": "Robot manifest (livingproof-robot-manifest/0.1). Robot contract schemas are validated from livingproof-scenario-parameters. scenarios lists the scenario ids this package declares support for. source.commit is main 07ab4f6a9f880f1f61f1abf4104d64bc6f933263, the revision this declaration was written from. The cited profile, configuration and asset digests describe this committing tree, not the bytes at source.commit. A committed manifest cannot name its own commit. This file does not select a world or a scenario for a run. adapter.entry_point names lpl_g1.robot:make_robot.",
   "format": "livingproof-robot-manifest/0.1",
   "robot": "unitree-g1",
   "source": {
@@ -405,54 +405,6 @@
       "path": "deploy/deploy_mujoco/deploy_mujoco.py",
       "sha256": "48e9f7a6b8ba701e68dfa48f2e89944c9f2aac1ec39c0a9915d6fe14ec71a4da",
       "bytes": 4862
-    },
-    {
-      "group": "specs",
-      "repository": "Living-Proof-Labs/robot-capability-specs",
-      "commit": "57317e617014a6df97bb7fba9d92a890af8d42e5",
-      "path": "specs/robots/robot-profile.schema.json",
-      "sha256": "90a02a6b9371cd81b6a5e07cdafeda02727f36c5e17ba9777a9a09807a5d5226",
-      "bytes": 3241
-    },
-    {
-      "group": "specs",
-      "repository": "Living-Proof-Labs/robot-capability-specs",
-      "commit": "57317e617014a6df97bb7fba9d92a890af8d42e5",
-      "path": "specs/robots/configuration-profile.schema.json",
-      "sha256": "3208a2ca0b852eb9e0654c5e56d95195f1f887428e70a06514f44f96aab81bf0",
-      "bytes": 2340
-    },
-    {
-      "group": "specs",
-      "repository": "Living-Proof-Labs/robot-capability-specs",
-      "commit": "57317e617014a6df97bb7fba9d92a890af8d42e5",
-      "path": "specs/robots/run-manifest.schema.json",
-      "sha256": "a24285cc786584724fd4890cb2a33d29886c1e6c0d66eeb674a5047419a50e39",
-      "bytes": 3284
-    },
-    {
-      "group": "specs",
-      "repository": "Living-Proof-Labs/robot-capability-specs",
-      "commit": "57317e617014a6df97bb7fba9d92a890af8d42e5",
-      "path": "specs/robots/robot-manifest.schema.json",
-      "sha256": "563076811d78ce8f2326a4253e1e34093d66c6487c0d215903cae4887990d4c4",
-      "bytes": 5880
-    },
-    {
-      "group": "specs",
-      "repository": "Living-Proof-Labs/robot-capability-specs",
-      "commit": "57317e617014a6df97bb7fba9d92a890af8d42e5",
-      "path": "specs/robots/README.md",
-      "sha256": "261f18839c0d8b35daed027314716c24760d2819a9b87173bbcff81324e53077",
-      "bytes": 8984
-    },
-    {
-      "group": "specs",
-      "repository": "Living-Proof-Labs/robot-capability-specs",
-      "commit": "57317e617014a6df97bb7fba9d92a890af8d42e5",
-      "path": "LICENSES/CC-BY-4.0.txt",
-      "sha256": "d557539df68e771cc1eedcc91d13f70fca930e508d11eedcafa4b15db49e3744",
-      "bytes": 17023
     }
   ],
   "features": {},

@@ -1,5 +1,5 @@
 {
-  "note": "Every upstream file is pinned by commit, bytes, and sha256. tools/fetch_assets.py fetches and verifies them at build/test time into .cache/<group>/<path>; hatch_build.py bundles them into the sdist and wheel so lpl_g1.runtime works offline. Nothing is vendored in Git.",
+  "note": "Every upstream file is pinned by commit, bytes, and sha256. tools/fetch_assets.py fetches and verifies them at build/test time into .cache/<group>/<path>; hatch_build.py bundles them into the sdist and wheel so lpl_g1.runtime works offline. Robot contract schemas come from livingproof-scenario-parameters instead of raw GitHub URLs. Nothing is vendored in Git.",
   "groups": {
     "playground": {
       "repository": "google-deepmind/mujoco_playground",
@@ -210,39 +210,6 @@
         }
       },
       "dest": ".cache/rl_gym"
-    },
-    "specs": {
-      "repository": "Living-Proof-Labs/robot-capability-specs",
-      "tag": "v2.3.0",
-      "commit": "57317e617014a6df97bb7fba9d92a890af8d42e5",
-      "dest": ".cache/specs",
-      "note": "Robot, configuration and robot-manifest schemas at v2.3.0 (57317e6). README bytes and sha256 are from that tag; the three older schema files are unchanged from v2.0.2.",
-      "files": {
-        "specs/robots/robot-profile.schema.json": {
-          "sha256": "90a02a6b9371cd81b6a5e07cdafeda02727f36c5e17ba9777a9a09807a5d5226",
-          "bytes": 3241
-        },
-        "specs/robots/configuration-profile.schema.json": {
-          "sha256": "3208a2ca0b852eb9e0654c5e56d95195f1f887428e70a06514f44f96aab81bf0",
-          "bytes": 2340
-        },
-        "specs/robots/run-manifest.schema.json": {
-          "sha256": "a24285cc786584724fd4890cb2a33d29886c1e6c0d66eeb674a5047419a50e39",
-          "bytes": 3284
-        },
-        "specs/robots/robot-manifest.schema.json": {
-          "sha256": "563076811d78ce8f2326a4253e1e34093d66c6487c0d215903cae4887990d4c4",
-          "bytes": 5880
-        },
-        "specs/robots/README.md": {
-          "sha256": "261f18839c0d8b35daed027314716c24760d2819a9b87173bbcff81324e53077",
-          "bytes": 8984
-        },
-        "LICENSES/CC-BY-4.0.txt": {
-          "sha256": "d557539df68e771cc1eedcc91d13f70fca930e508d11eedcafa4b15db49e3744",
-          "bytes": 17023
-        }
-      }
     }
   }
 }
