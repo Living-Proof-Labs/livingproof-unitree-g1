@@ -2,10 +2,10 @@
   "format": "livingproof-verifier-config/2.0.0",
   "trial": {
     "configuration": "playground",
-    "scenario": "walk-hallway@0.2.0",
+    "scenario": "walk-hallway@0.3.0",
     "world": {
       "id": "hallway-open",
-      "version": "0.2.0"
+      "version": "0.9.0"
     }
   }
 }
