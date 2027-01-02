@@ -24,8 +24,8 @@ import scenario_preview  # noqa: E402
 EXPECTED_SCENARIOS = {
     "walk-hallway": {
         "configuration": "playground",
-        "scenario": "walk-hallway@0.2.0",
-        "world": {"id": "hallway-open", "version": "0.2.0"},
+        "scenario": "walk-hallway@0.3.0",
+        "world": {"id": "hallway-open", "version": "0.9.0"},
     },
     "walk-corner-left": {
         "name": "g1-mujoco-walk-corner-left",
@@ -46,15 +46,15 @@ EXPECTED_SCENARIOS = {
     "walk-hallway-turn-return": {
         "name": "g1-mujoco-walk-hallway-turn-return",
         "configuration": "playground",
-        "scenario": "walk-hallway-turn-return@0.1.0",
-        "world": {"id": "hallway-open", "version": "0.2.0"},
+        "scenario": "walk-hallway-turn-return@0.2.0",
+        "world": {"id": "hallway-open", "version": "0.9.0"},
         "duration_s": 54,
     },
     "walk-hallway-backward-return": {
         "name": "g1-mujoco-walk-hallway-backward-return",
         "configuration": "playground",
-        "scenario": "walk-hallway-backward-return@0.1.0",
-        "world": {"id": "hallway-open", "version": "0.2.0"},
+        "scenario": "walk-hallway-backward-return@0.2.0",
+        "world": {"id": "hallway-open", "version": "0.9.0"},
         "duration_s": 54,
     },
     "walk-corner-turn-return": {
@@ -74,69 +74,69 @@ EXPECTED_SCENARIOS = {
     # Phase A doorway and threshold scenarios (#269), shaped like walk-hallway.
     "walk-hallway-coaming-step-over": {
         "configuration": "playground",
-        "scenario": "walk-hallway-coaming-step-over@0.1.0",
-        "world": {"id": "hallway-open", "version": "0.3.0"},
+        "scenario": "walk-hallway-coaming-step-over@0.2.0",
+        "world": {"id": "hallway-open", "version": "0.10.0"},
     },
     "walk-hallway-threshold-5cm": {
         "configuration": "playground",
-        "scenario": "walk-hallway-threshold-5cm@0.1.0",
-        "world": {"id": "hallway-open", "version": "0.4.0"},
+        "scenario": "walk-hallway-threshold-5cm@0.2.0",
+        "world": {"id": "hallway-open", "version": "0.11.0"},
     },
     "walk-hallway-threshold-15cm": {
         "configuration": "playground",
-        "scenario": "walk-hallway-threshold-15cm@0.1.0",
-        "world": {"id": "hallway-open", "version": "0.5.0"},
+        "scenario": "walk-hallway-threshold-15cm@0.2.0",
+        "world": {"id": "hallway-open", "version": "0.12.0"},
     },
     "walk-hallway-doorway-90cm": {
         "configuration": "playground",
-        "scenario": "walk-hallway-doorway-90cm@0.1.0",
-        "world": {"id": "hallway-open", "version": "0.6.0"},
+        "scenario": "walk-hallway-doorway-90cm@0.2.0",
+        "world": {"id": "hallway-open", "version": "0.13.0"},
     },
     "walk-hallway-doorway-80cm": {
         "configuration": "playground",
-        "scenario": "walk-hallway-doorway-80cm@0.1.0",
-        "world": {"id": "hallway-open", "version": "0.7.0"},
+        "scenario": "walk-hallway-doorway-80cm@0.2.0",
+        "world": {"id": "hallway-open", "version": "0.14.0"},
     },
     "walk-hallway-watertight-doorway": {
         "configuration": "playground",
-        "scenario": "walk-hallway-watertight-doorway@0.1.0",
-        "world": {"id": "hallway-open", "version": "0.8.0"},
+        "scenario": "walk-hallway-watertight-doorway@0.2.0",
+        "world": {"id": "hallway-open", "version": "0.15.0"},
     },
     # Phase B real-world scenarios (#272): stairs, ramps and uneven floor, shaped like walk-hallway.
     "climb-stairs-straight": {
         "configuration": "playground",
-        "scenario": "climb-stairs-straight@0.1.0",
-        "world": {"id": "stairs-straight", "version": "0.1.0"},
+        "scenario": "climb-stairs-straight@0.2.0",
+        "world": {"id": "stairs-straight", "version": "0.2.0"},
     },
     "descend-stairs-straight": {
         "configuration": "playground",
-        "scenario": "descend-stairs-straight@0.1.0",
-        "world": {"id": "stairs-straight", "version": "0.1.0"},
+        "scenario": "descend-stairs-straight@0.2.0",
+        "world": {"id": "stairs-straight", "version": "0.2.0"},
     },
     "walk-ramp-ada-incline": {
         "configuration": "playground",
-        "scenario": "walk-ramp-ada-incline@0.1.0",
-        "world": {"id": "ramp-ada", "version": "0.1.0"},
+        "scenario": "walk-ramp-ada-incline@0.2.0",
+        "world": {"id": "ramp-ada", "version": "0.2.0"},
     },
     "walk-ramp-ada-decline": {
         "configuration": "playground",
-        "scenario": "walk-ramp-ada-decline@0.1.0",
-        "world": {"id": "ramp-ada", "version": "0.1.0"},
+        "scenario": "walk-ramp-ada-decline@0.2.0",
+        "world": {"id": "ramp-ada", "version": "0.2.0"},
     },
     "walk-ramp-industrial-incline": {
         "configuration": "playground",
-        "scenario": "walk-ramp-industrial-incline@0.1.0",
-        "world": {"id": "ramp-industrial", "version": "0.1.0"},
+        "scenario": "walk-ramp-industrial-incline@0.2.0",
+        "world": {"id": "ramp-industrial", "version": "0.2.0"},
     },
     "hold-ramp-industrial-slope": {
         "configuration": "playground",
-        "scenario": "hold-ramp-industrial-slope@0.1.0",
-        "world": {"id": "ramp-industrial", "version": "0.1.0"},
+        "scenario": "hold-ramp-industrial-slope@0.2.0",
+        "world": {"id": "ramp-industrial", "version": "0.2.0"},
     },
     "walk-floor-uneven": {
         "configuration": "playground",
-        "scenario": "walk-floor-uneven@0.1.0",
-        "world": {"id": "floor-uneven", "version": "0.1.0"},
+        "scenario": "walk-floor-uneven@0.2.0",
+        "world": {"id": "floor-uneven", "version": "0.2.0"},
     },
 }
 
