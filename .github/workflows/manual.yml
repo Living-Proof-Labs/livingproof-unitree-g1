@@ -78,7 +78,7 @@ jobs:
       - name: Test release identity and served bytes
         run: python -m unittest discover -s tools/docs -p "test_*.py"
       - name: Stage shared docs theme
-        uses: Living-Proof-Labs/living-proof-labs.github.io@744840f6f407f1666e46e2f3476e222ba2457ef7 # v2.14.8
+        uses: Living-Proof-Labs/living-proof-labs.github.io@73f28fce7e2a25136e23e77d37195fd2be701d61 # v2.14.10
         with:
           destination: ${{ runner.temp }}/brand.css
       - name: Build and check manual
@@ -220,34 +220,34 @@ jobs:
           path: ${{ runner.temp }}/g1-verify-results
       - name: Assemble release report viewer
         if: inputs.test_run_id != '' && inputs.test_run_attempt != ''
-        uses: Living-Proof-Labs/report-action@ca017bc496544bfc6497ccb9eec06d45c83068ff # v1.14.3
+        uses: Living-Proof-Labs/report-action@bee93e61ff1f8eb0a525e8a2f519211911741d9e # v1.14.4
         with:
           results-dir: ${{ runner.temp }}/g1-verify-results
           output: ${{ runner.temp }}/g1-release-viewer
           upload-artifact: 'false'
-          image: ghcr.io/living-proof-labs/livingproof:18.0.0@sha256:2947d1c528e2e3a85d7869a7b5a975caff8a4eb3cf183431c99b06581bf9f8e4
+          image: ghcr.io/living-proof-labs/livingproof:18.0.5@sha256:0e71cca5363343649aa21370ae69dfc1b13a16e632c064959fdcf4f3fc6f8ca4
       - name: Publish versioned release reports
         if: inputs.test_run_id != '' && inputs.test_run_attempt != ''
-        uses: Living-Proof-Labs/report-action@ca017bc496544bfc6497ccb9eec06d45c83068ff # v1.14.3
+        uses: Living-Proof-Labs/report-action@bee93e61ff1f8eb0a525e8a2f519211911741d9e # v1.14.4
         with:
           viewer-dir: ${{ runner.temp }}/g1-release-viewer
           report-version: ${{ inputs.release_version }}
           previous-site: https://docs.livingprooflabs.com/livingproof-unitree-g1/
           output: ${{ runner.temp }}/release-manual/reports
           upload-artifact: 'false'
-          image: ghcr.io/living-proof-labs/livingproof:18.0.0@sha256:2947d1c528e2e3a85d7869a7b5a975caff8a4eb3cf183431c99b06581bf9f8e4
+          image: ghcr.io/living-proof-labs/livingproof:18.0.5@sha256:0e71cca5363343649aa21370ae69dfc1b13a16e632c064959fdcf4f3fc6f8ca4
       - name: Preserve published versioned reports
         if: inputs.test_run_id == '' || inputs.test_run_attempt == ''
-        uses: Living-Proof-Labs/report-action@ca017bc496544bfc6497ccb9eec06d45c83068ff # v1.14.3
+        uses: Living-Proof-Labs/report-action@bee93e61ff1f8eb0a525e8a2f519211911741d9e # v1.14.4
         with:
           preserve-previous: 'true'
           previous-site: https://docs.livingprooflabs.com/livingproof-unitree-g1/
           output: ${{ runner.temp }}/release-manual/reports
           upload-artifact: 'false'
-          image: ghcr.io/living-proof-labs/livingproof:18.0.0@sha256:2947d1c528e2e3a85d7869a7b5a975caff8a4eb3cf183431c99b06581bf9f8e4
+          image: ghcr.io/living-proof-labs/livingproof:18.0.5@sha256:0e71cca5363343649aa21370ae69dfc1b13a16e632c064959fdcf4f3fc6f8ca4
       - name: Assemble open PR previews
         id: assemble
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@744840f6f407f1666e46e2f3476e222ba2457ef7 # v2.14.8
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@73f28fce7e2a25136e23e77d37195fd2be701d61 # v2.14.10
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: manual.yml
@@ -293,6 +293,6 @@ jobs:
           test "$current" = "$CANDIDATE"
       - name: Deploy verified manual
         id: deployment
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@744840f6f407f1666e46e2f3476e222ba2457ef7 # v2.14.8
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@73f28fce7e2a25136e23e77d37195fd2be701d61 # v2.14.10
         with:
           artifact_name: github-pages-previews-${{ github.run_attempt }}
