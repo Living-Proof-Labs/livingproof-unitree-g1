@@ -12,7 +12,7 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     container:
-      image: ghcr.io/living-proof-labs/livingproof:18.0.0-development@sha256:6a1f15fe40dbff0f7520fef4ffaaf1211376d306526387d6643a4606280da150
+      image: ghcr.io/living-proof-labs/livingproof:18.0.5-development@sha256:7a163eca911dbc50a71206278bbceaf946ee7d0682969a679db532056f8b27ac
       options: --user 0
       env:
         UV_PROJECT_ENVIRONMENT: .venv
@@ -100,17 +100,17 @@ jobs:
       # LIVINGPROOF_UNITREE_G1_ROOT still names the stale tree, so the copy unsets it.
       - name: Add the G1 robot to the pinned Living Proof image
         id: image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@9d704551fdbafeea429d97cba93a37ba4ba069ba # v18.0.0
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@df1e6cef8113534decc16933c4fdf044132a7c64 # v18.0.5
         with:
           step: prepare-image
-          base-image: ghcr.io/living-proof-labs/livingproof:18.0.0@sha256:2947d1c528e2e3a85d7869a7b5a975caff8a4eb3cf183431c99b06581bf9f8e4
+          base-image: ghcr.io/living-proof-labs/livingproof:18.0.5@sha256:0e71cca5363343649aa21370ae69dfc1b13a16e632c064959fdcf4f3fc6f8ca4
           wheel-dir: ${{ runner.temp }}/g1-wheel
           env: |
             LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
           post-install: env -u LIVINGPROOF_UNITREE_G1_ROOT python -c 'import shutil, sys; from pathlib import Path; import lpl_g1; from lpl_g1 import BUNDLED_ASSETS, pins; root = Path(sys.argv[1]); bundle = Path(lpl_g1.__file__).resolve().parent / "_runtime_data"; files = [path for path in bundle.rglob("*") if path.is_file()]; assert files, "installed G1 wheel has no bundled runtime data"; pins.validate_bundled_assets(BUNDLED_ASSETS, bundle / "pins.json"); [dest.parent.mkdir(parents=True, exist_ok=True) or shutil.copyfile(asset, dest) for asset in files for dest in [root / asset.relative_to(bundle)]]; pins.materialize(root, BUNDLED_ASSETS, manifest_path=bundle / "pins.json")' /opt/livingproof-g1
           writable-dirs: /opt/livingproof-g1/.cache/g1-model
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@9d704551fdbafeea429d97cba93a37ba4ba069ba # v18.0.0
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@df1e6cef8113534decc16933c4fdf044132a7c64 # v18.0.5
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}

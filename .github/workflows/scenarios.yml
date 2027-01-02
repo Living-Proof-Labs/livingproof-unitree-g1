@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 env:
-  RUNTIME_IMAGE: ghcr.io/living-proof-labs/livingproof:18.0.0@sha256:2947d1c528e2e3a85d7869a7b5a975caff8a4eb3cf183431c99b06581bf9f8e4
+  RUNTIME_IMAGE: ghcr.io/living-proof-labs/livingproof:18.0.5@sha256:0e71cca5363343649aa21370ae69dfc1b13a16e632c064959fdcf4f3fc6f8ca4
 
 jobs:
   plan:
@@ -104,7 +104,7 @@ jobs:
           (cd "$RUNNER_TEMP/g1-wheel" && sha256sum *.whl > SHA256SUMS)
       - name: Overlay candidate G1 wheel onto pinned Living Proof image
         id: image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@9d704551fdbafeea429d97cba93a37ba4ba069ba # v18.0.0
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@df1e6cef8113534decc16933c4fdf044132a7c64 # v18.0.5
         with:
           step: prepare-image
           base-image: ${{ env.RUNTIME_IMAGE }}
@@ -114,7 +114,7 @@ jobs:
           post-install: env -u LIVINGPROOF_UNITREE_G1_ROOT python -c 'import shutil, sys; from pathlib import Path; import lpl_g1; from lpl_g1 import BUNDLED_ASSETS, pins; root = Path(sys.argv[1]); bundle = Path(lpl_g1.__file__).resolve().parent / "_runtime_data"; files = [path for path in bundle.rglob("*") if path.is_file()]; assert files, "installed G1 wheel has no bundled runtime data"; pins.validate_bundled_assets(BUNDLED_ASSETS, bundle / "pins.json"); [dest.parent.mkdir(parents=True, exist_ok=True) or shutil.copyfile(asset, dest) for asset in files for dest in [root / asset.relative_to(bundle)]]; pins.materialize(root, BUNDLED_ASSETS, manifest_path=bundle / "pins.json")' /opt/livingproof-g1
           writable-dirs: /opt/livingproof-g1/.cache/g1-model
       - name: Put the overlaid image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@9d704551fdbafeea429d97cba93a37ba4ba069ba # v18.0.0
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@df1e6cef8113534decc16933c4fdf044132a7c64 # v18.0.5
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
@@ -246,7 +246,7 @@ jobs:
             --raw-dir "$RUNNER_TEMP/g1-results-raw" \
             --merged-dir "$RUNNER_TEMP/g1-results-merged"
       - name: Assemble static report from recorded results
-        uses: Living-Proof-Labs/report-action@ca017bc496544bfc6497ccb9eec06d45c83068ff # v1.14.3
+        uses: Living-Proof-Labs/report-action@bee93e61ff1f8eb0a525e8a2f519211911741d9e # v1.14.4
         with:
           results-dir: ${{ runner.temp }}/g1-results-merged
           rebuild-index: 'true'
